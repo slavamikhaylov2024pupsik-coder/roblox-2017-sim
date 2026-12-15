@@ -1,9 +1,10 @@
 window.GAME_CONTENT = {
-  version: "2.0.0",
-  lastUpdateNote: "Living World & 2017 UI",
+  version: "2.0.1",
+  lastUpdateNote: "Gravity Coil Update",
   gears: [
     { id: "linked_sword", name: "Linked Sword", power: 2, cooldown: 300, color: "#dcdcdc", range: 65 },
     { id: "speed_coil", name: "Speed Coil", power: 0, speedBonus: 2.6, color: "#ff4444", range: 0 },
+    { id: "gravity_coil", name: "Gravity Coil", power: 0, speedBonus: 1.4, color: "#4444ff", range: 0 },
     { id: "illumina", name: "Illumina", power: 6, cooldown: 220, color: "#ff77ff", range: 80 },
     { id: "ban_hammer", name: "Ban Hammer", power: 18, cooldown: 450, color: "#ffaa00", range: 95 }
   ],
