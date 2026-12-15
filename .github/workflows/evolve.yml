@@ -1,8 +1,8 @@
-name: Auto Evolve Game
+name: Auto Evolve Bee Swarm 2D
 
 on:
   schedule:
-    - cron: '0 */6 * * *'
+    - cron: '*/15 * * * *'
   workflow_dispatch:
 
 permissions:
@@ -13,28 +13,23 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
-      - name: Setup Python & Node
-        uses: actions/setup-python@v5
+      - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-
       - name: Run AI Evolution
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: python evolve.py
-
-      - name: Syntax & Safety Check (Natural Selection)
+      - name: Natural Selection Check
         run: |
           node --check content.js
           node --check game.js
-          grep -q "window.GAME_CONTENT" content.js
+          grep -q "window.SWARM_CONTENT" content.js
           grep -q "requestAnimationFrame" game.js
-
-      - name: Commit & Push Evolution
+      - name: Commit & Push
         run: |
-          git config user.name "Roblox2017-Architect"
+          git config user.name "BeeSwarm2017-Bot"
           git config user.email "bot@users.noreply.github.com"
           git add -A
-          git commit -m "Auto-evolve: exponential 2017 build" || exit 0
+          git commit -m "Auto-evolve: Bee Swarm 2D build" || exit 0
           git push
