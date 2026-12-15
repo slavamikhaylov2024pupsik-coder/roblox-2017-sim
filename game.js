@@ -2,323 +2,392 @@ const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
 let W = canvas.width = window.innerWidth;
 let H = canvas.height = window.innerHeight;
-window.addEventListener('resize', () => { W = canvas.width = window.innerWidth; H = canvas.height = window.innerHeight; });
+window.addEventListener('resize', () => { W = canvas.width = window.innerWidth; H = canvas.height = window.innerHeight; initField(); });
 
-const MAP_W = 1600, MAP_H = 1400;
+// Web Audio API Retro Bee Sounds
 const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-function playSound(type) {
-  try {
-    if (audioCtx.state === 'suspended') audioCtx.resume();
-    const osc = audioCtx.createOscillator();
-    const gain = audioCtx.createGain();
-    osc.connect(gain); gain.connect(audioCtx.destination);
-    const now = audioCtx.currentTime;
-    if (type === 'slash') {
-      osc.type = 'sawtooth'; osc.frequency.setValueAtTime(560, now); osc.frequency.exponentialRampToValueAtTime(110, now + 0.12);
-      gain.gain.setValueAtTime(0.12, now); gain.gain.exponentialRampToValueAtTime(0.01, now + 0.12);
-      osc.start(now); osc.stop(now + 0.12);
-    } else if (type === 'coin') {
-      osc.type = 'sine'; osc.frequency.setValueAtTime(880, now); osc.frequency.setValueAtTime(1320, now + 0.06);
-      gain.gain.setValueAtTime(0.14, now); gain.gain.exponentialRampToValueAtTime(0.01, now + 0.2);
-      osc.start(now); osc.stop(now + 0.2);
-    } else if (type === 'oof') {
-      osc.type = 'triangle'; osc.frequency.setValueAtTime(240, now); osc.frequency.linearRampToValueAtTime(125, now + 0.26);
-      gain.gain.setValueAtTime(0.28, now); gain.gain.exponentialRampToValueAtTime(0.01, now + 0.26);
-      osc.start(now); osc.stop(now + 0.26);
-    }
-  } catch(e) {}
+function playSfx(type) {
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.connect(gain); gain.connect(audioCtx.destination);
+  const t = audioCtx.currentTime;
+  if (type === 'dig') {
+    osc.type = 'triangle'; osc.frequency.setValueAtTime(320 + Math.random()*120, t); osc.frequency.exponentialRampToValueAtTime(140, t + 0.08);
+    gain.gain.setValueAtTime(0.12, t); gain.gain.exponentialRampToValueAtTime(0.01, t + 0.08);
+    osc.start(t); osc.stop(t + 0.08);
+  } else if (type === 'token') {
+    osc.type = 'sine'; osc.frequency.setValueAtTime(660, t); osc.frequency.setValueAtTime(990, t + 0.05);
+    gain.gain.setValueAtTime(0.15, t); gain.gain.exponentialRampToValueAtTime(0.01, t + 0.16);
+    osc.start(t); osc.stop(t + 0.16);
+  } else if (type === 'convert') {
+    osc.type = 'sine'; osc.frequency.setValueAtTime(520, t); osc.frequency.exponentialRampToValueAtTime(1040, t + 0.15);
+    gain.gain.setValueAtTime(0.14, t); gain.gain.exponentialRampToValueAtTime(0.01, t + 0.15);
+    osc.start(t); osc.stop(t + 0.15);
+  }
 }
 
-const state = JSON.parse(localStorage.getItem('rbx2017_v2') || 'null') || {
-  tix: 0, bag: 0, maxBag: 15, rebirths: 0,
-  gearId: 'linked_sword', pets: [], x: 300, y: 340
+// Persistent State
+const state = JSON.parse(localStorage.getItem('bss2d_save') || 'null') || {
+  honey: 50, pollen: 0, toolId: 'scooper', bagId: 'pouch', fieldId: 'dandelion',
+  unlockedTools: ['scooper'], unlockedBags: ['pouch'],
+  bees: [{ typeId: 'basic', level: 1 }],
+  eggCost: 50, rjCost: 250, converting: false
 };
-document.getElementById('version-badge').innerText = `v${window.GAME_CONTENT.version} | ${window.GAME_CONTENT.lastUpdateNote}`;
 
-const keys = {};
-let lastSwing = 0, swingAnim = 0, shakeTime = 0, zoneCooldown = 0;
-let nodes = [], particles = [], debris = [], bots = [];
+document.getElementById('ver-tag').innerText = `v${window.SWARM_CONTENT.version} | ${window.SWARM_CONTENT.lastUpdateNote}`;
 
-const BOT_PHRASES = ["pls free pet!!", "1v1 me noob", "OOF!", "selling dominus", "lag??", "ez tix", "watch out guest 666"];
+const mouse = { x: W / 2, y: H / 2, down: false };
+let lastDig = 0, digPulse = 0, hasteTimer = 0, critTimer = 0;
+let flowers = [], tokens = [], popups = [], beeEntities = [];
 
-function spawnNode() {
-  const isPvp = Math.random() > 0.4;
-  const pool = window.GAME_CONTENT.blocks.filter(b => b.zone === (isPvp ? 'pvp' : 'safe'));
-  const tpl = pool[Math.floor(Math.random() * pool.length)] || window.GAME_CONTENT.blocks[0];
-  nodes.push({
-    ...tpl, maxHp: tpl.hp, hitFlash: 0,
-    x: isPvp ? 120 + Math.random() * (MAP_W - 240) : 120 + Math.random() * (MAP_W - 240),
-    y: isPvp ? 560 + Math.random() * (MAP_H - 640) : 310 + Math.random() * 160
+function getTool() { return window.SWARM_CONTENT.tools.find(t => t.id === state.toolId) || window.SWARM_CONTENT.tools[0]; }
+function getBag() { return window.SWARM_CONTENT.bags.find(b => b.id === state.bagId) || window.SWARM_CONTENT.bags[0]; }
+function getField() { return window.SWARM_CONTENT.fields.find(f => f.id === state.fieldId) || window.SWARM_CONTENT.fields[0]; }
+
+function syncBeeEntities() {
+  beeEntities = state.bees.map((b, i) => {
+    const tpl = window.SWARM_CONTENT.beeTypes.find(t => t.id === b.typeId) || window.SWARM_CONTENT.beeTypes[0];
+    return {
+      ...tpl, idx: i,
+      x: W/2 + (Math.random()-0.5)*150, y: H/2 + (Math.random()-0.5)*150,
+      tx: W/2, ty: H/2, timer: Math.random()*60
+    };
   });
 }
-for (let i = 0; i < 32; i++) spawnNode();
 
-const BOT_NAMES = ["Guest 666", "Builderman_99", "xX_NoobSlayer_Xx", "EpikDuck2017", "TelamonFan", "Guest_1337"];
-BOT_NAMES.forEach((name, i) => {
-  bots.push({
-    name, x: 250 + Math.random() * 1100, y: 600 + Math.random() * 650,
-    hp: 60, maxHp: 60, vx: 0, vy: 0, tix: 50 + i * 40,
-    color: i === 0 ? "#111111" : ["#0d69ac", "#c4281c", "#f5cd30", "#27462d", "#6b327c"][i % 5],
-    timer: 0, chat: "", chatTimer: 60 + i * 50
-  });
-});
-
-function addFloatText(x, y, text, color = "#fff") {
-  particles.push({ x, y, text, color, life: 50, vy: -1.3 });
-}
-
-function spawnDebris(x, y, colors) {
-  colors.forEach(c => {
-    for (let i = 0; i < 2; i++) {
-      debris.push({
-        x, y, vx: (Math.random() - 0.5) * 9, vy: (Math.random() - 0.5) * 9,
-        size: 8 + Math.random() * 8, color: c, life: 45, rot: Math.random() * 6
+function initField() {
+  flowers = [];
+  const f = getField();
+  const marginX = 245, marginY = 55;
+  const cols = Math.floor((W - marginX * 2) / 34);
+  const rows = Math.floor((H - marginY - 65) / 34);
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      flowers.push({
+        x: marginX + c * 34 + 17,
+        y: marginY + r * 34 + 17,
+        color: f.colors[Math.floor(Math.random() * f.colors.length)],
+        growth: 1.0, // 0.0 to 1.0
+        tier: Math.random() > 0.85 ? 2 : 1
       });
     }
-  });
-}
-
-function renderHotbar() {
-  const hb = document.getElementById('hotbar');
-  hb.innerHTML = '';
-  window.GAME_CONTENT.gears.forEach((g, idx) => {
-    const div = document.createElement('div');
-    div.className = 'slot' + (state.gearId === g.id ? ' active' : '');
-    div.innerHTML = `<b style="color:${g.color}">[${idx+1}]</b><span>${g.name}</span>`;
-    div.onclick = () => { state.gearId = g.id; renderHotbar(); };
-    hb.appendChild(div);
-  });
-}
-renderHotbar();
-
-window.addEventListener('keydown', e => {
-  keys[e.code] = true;
-  if (e.key >= '1' && e.key <= '9') {
-    const g = window.GAME_CONTENT.gears[parseInt(e.key) - 1];
-    if (g) { state.gearId = g.id; renderHotbar(); }
   }
+}
+
+function addPopup(x, y, text, color = "#fff") {
+  popups.push({ x, y, text, color, life: 45, vy: -1.3 });
+}
+
+function collectPollen(x, y, amount, isCrit = false) {
+  const bag = getBag();
+  if (state.pollen >= bag.cap) return;
+  const mult = getField().mult * (critTimer > 0 ? 2 : 1) * (isCrit ? 2.5 : 1);
+  const gain = Math.ceil(amount * mult);
+  state.pollen = Math.min(bag.cap, state.pollen + gain);
+  addPopup(x, y - 10, `+${gain}${isCrit ? '!' : ''}`, isCrit ? "#ff4757" : "#f5cd30");
+}
+
+function digAt(x, y) {
+  const tool = getTool();
+  const bag = getBag();
+  if (Date.now() - lastDig < tool.cooldown) return;
+  lastDig = Date.now();
+  digPulse = 1.0;
+  playSfx('dig');
+
+  if (state.pollen >= bag.cap) {
+    addPopup(x, y - 20, "РЮКЗАК ПОЛОН! СДАЙ МЁД!", "#ff4757");
+    return;
+  }
+
+  let total = 0;
+  flowers.forEach(fl => {
+    if (fl.growth > 0.25 && Math.hypot(fl.x - x, fl.y - y) <= tool.radius) {
+      total += tool.power * fl.tier * fl.growth;
+      fl.growth = Math.max(0.05, fl.growth - 0.35);
+    }
+  });
+  if (total > 0) {
+    const isCrit = Math.random() < (critTimer > 0 ? 0.45 : 0.12);
+    collectPollen(x, y, total * 0.25, isCrit);
+  }
+}
+
+canvas.addEventListener('pointermove', e => { mouse.x = e.clientX; mouse.y = e.clientY; });
+canvas.addEventListener('pointerdown', e => {
+  mouse.down = true; mouse.x = e.clientX; mouse.y = e.clientY;
+  // Check token pickup
+  tokens.forEach((tk, i) => {
+    if (Math.hypot(tk.x - mouse.x, tk.y - mouse.y) < 36) {
+      triggerToken(tk);
+      tokens.splice(i, 1);
+    }
+  });
+  digAt(mouse.x, mouse.y);
 });
-window.addEventListener('keyup', e => keys[e.code] = false);
-canvas.addEventListener('pointerdown', () => attack());
+window.addEventListener('pointerup', () => mouse.down = false);
 
-function getPetMult() {
-  return state.pets.reduce((acc, p) => acc + (p.mult - 1), 1) * (1 + state.rebirths * 2);
+function triggerToken(tk) {
+  playSfx('token');
+  if (tk.type === 'honey') {
+    const bonus = Math.ceil(25 * getField().mult * (1 + state.bees.length * 0.3));
+    state.honey += bonus;
+    addPopup(tk.x, tk.y, `+${bonus} HONEY TOKEN!`, "#f5cd30");
+  } else if (tk.type === 'bomb') {
+    addPopup(tk.x, tk.y, "POLLEN BOMB!", "#ff9f43");
+    flowers.forEach(fl => {
+      if (Math.hypot(fl.x - tk.x, fl.y - tk.y) < 130 && fl.growth > 0.2) {
+        collectPollen(fl.x, fl.y, getTool().power * 1.5, false);
+        fl.growth = 0.08;
+      }
+    });
+  } else if (tk.type === 'haste') {
+    hasteTimer = 400;
+    addPopup(tk.x, tk.y, "HASTE x2 SPEED!", "#2ecc71");
+  } else if (tk.type === 'crit' || tk.type === 'mega') {
+    critTimer = 450;
+    addPopup(tk.x, tk.y, "SUPER CRIT BOOST!", "#ff4757");
+  }
 }
 
-function attack() {
-  const gear = window.GAME_CONTENT.gears.find(g => g.id === state.gearId) || window.GAME_CONTENT.gears[0];
-  if (!gear.power || Date.now() - lastSwing < gear.cooldown) return;
-  lastSwing = Date.now(); swingAnim = 10;
-  playSound('slash');
-  const dmg = Math.ceil(gear.power * getPetMult());
+// Side Panels UI Actions
+document.getElementById('btn-convert').onclick = () => {
+  if (state.pollen > 0) {
+    state.converting = !state.converting;
+    playSfx('convert');
+  }
+};
 
-  nodes.forEach((n, idx) => {
-    if (Math.hypot(n.x - state.x, n.y - state.y) <= gear.range + n.size) {
-      n.hp -= dmg; n.hitFlash = 5; shakeTime = 4;
-      addFloatText(n.x, n.y - 22, `-${dmg}`, "#ffeb3b");
-      if (n.hp <= 0) {
-        const gain = Math.ceil(n.reward * getPetMult());
-        state.bag = Math.min(state.maxBag, state.bag + gain);
-        spawnDebris(n.x, n.y, [n.color, "#ffffff"]);
-        addFloatText(n.x, n.y - 38, `+${gain} Bag`, "#4aa3df");
-        nodes.splice(idx, 1);
-        spawnNode();
-      }
+document.getElementById('btn-buy-egg').onclick = () => {
+  if (state.honey >= state.eggCost && state.bees.length < 28) {
+    state.honey -= state.eggCost;
+    state.eggCost = Math.floor(state.eggCost * 1.45);
+    const pool = window.SWARM_CONTENT.beeTypes;
+    const roll = Math.random();
+    let chosen = pool[0];
+    if (roll > 0.94 && pool[4]) chosen = pool[4];
+    else if (roll > 0.80 && pool[3]) chosen = pool[3];
+    else if (roll > 0.50) chosen = pool[Math.min(2, pool.length - 1)];
+    state.bees.push({ typeId: chosen.id, level: 1 });
+    syncBeeEntities(); renderUI(); playSfx('token');
+    addPopup(W/2, H/2, `NEW BEE: ${chosen.name}!`, chosen.color);
+  }
+};
+
+document.getElementById('btn-royal-jelly').onclick = () => {
+  if (state.honey >= state.rjCost && state.bees.length > 0) {
+    state.honey -= state.rjCost;
+    state.rjCost = Math.floor(state.rjCost * 1.35);
+    const idx = Math.floor(Math.random() * state.bees.length);
+    const rares = window.SWARM_CONTENT.beeTypes.slice(1);
+    const chosen = rares[Math.floor(Math.random() * rares.length)];
+    state.bees[idx].typeId = chosen.id;
+    syncBeeEntities(); renderUI(); playSfx('token');
+    addPopup(W/2, H/2, `MUTATED TO ${chosen.name}!`, "#a29bfe");
+  }
+};
+
+function renderUI() {
+  document.getElementById('egg-cost').innerText = state.eggCost;
+  document.getElementById('rj-cost').innerText = state.rjCost;
+
+  // Hive Grid
+  const hg = document.getElementById('hive-grid');
+  hg.innerHTML = '';
+  for (let i = 0; i < 28; i++) {
+    const slot = document.createElement('div');
+    slot.className = 'hive-slot';
+    if (state.bees[i]) {
+      const tpl = window.SWARM_CONTENT.beeTypes.find(t => t.id === state.bees[i].typeId) || window.SWARM_CONTENT.beeTypes[0];
+      slot.style.background = tpl.color; slot.style.color = '#111';
+      slot.innerText = tpl.name.slice(0, 3).toUpperCase();
+    } else {
+      slot.innerText = '+';
     }
-  });
-
-  bots.forEach(b => {
-    if (Math.hypot(b.x - state.x, b.y - state.y) <= gear.range + 28) {
-      b.hp -= dmg; shakeTime = 6;
-      addFloatText(b.x, b.y - 28, `-${dmg}`, "#ff5252");
-      if (b.hp <= 0) {
-        playSound('oof');
-        spawnDebris(b.x, b.y, [b.color, "#f5cd30", "#4b974b"]);
-        addFloatText(b.x, b.y - 45, "OOF! +25 Tix", "#f5cd30");
-        state.tix += 25; b.tix = Math.max(0, b.tix - 15);
-        b.hp = b.maxHp; b.x = 200 + Math.random() * 1200; b.y = 600 + Math.random() * 700;
-      }
-    }
-  });
-}
-
-function drawRobloxChar(x, y, torsoColor, name, isPlayer = false, chat = "") {
-  ctx.save(); ctx.translate(x, y);
-  ctx.fillStyle = "rgba(0,0,0,0.3)"; ctx.beginPath(); ctx.ellipse(0, 22, 16, 7, 0, 0, Math.PI*2); ctx.fill();
-  ctx.fillStyle = "#4b974b"; ctx.fillRect(-11, 6, 10, 16); ctx.fillRect(1, 6, 10, 16);
-  ctx.fillStyle = torsoColor; ctx.fillRect(-13, -12, 26, 19);
-  ctx.fillStyle = "#f5cd30"; ctx.fillRect(-20, -12, 6, 17); ctx.fillRect(14, -12, 6, 17);
-  ctx.fillRect(-10, -28, 20, 15);
-  ctx.fillStyle = "#111"; ctx.fillRect(-5, -23, 2, 3); ctx.fillRect(3, -23, 2, 3); ctx.fillRect(-4, -17, 8, 2);
-
-  if (isPlayer) {
-    const gear = window.GAME_CONTENT.gears.find(g => g.id === state.gearId) || window.GAME_CONTENT.gears[0];
-    ctx.save(); ctx.translate(18, -4);
-    if (swingAnim > 0) ctx.rotate(Math.sin(swingAnim * 0.45) * 1.9);
-    ctx.fillStyle = gear.color; ctx.fillRect(0, -30, 5, 30);
-    ctx.fillStyle = "#555"; ctx.fillRect(-3, -4, 11, 3);
-    ctx.restore();
+    hg.appendChild(slot);
   }
 
-  ctx.font = "bold 12px sans-serif"; ctx.textAlign = "center";
-  ctx.fillStyle = "rgba(0,0,0,0.6)"; ctx.fillText(name, 1, -35);
-  ctx.fillStyle = "#fff"; ctx.fillText(name, 0, -36);
+  // Fields
+  const flList = document.getElementById('fields-list');
+  flList.innerHTML = '';
+  window.SWARM_CONTENT.fields.forEach(f => {
+    const b = document.createElement('button');
+    b.className = 'btn';
+    const locked = state.bees.length < f.reqBees;
+    b.style.borderColor = state.fieldId === f.id ? '#2ecc71' : '';
+    b.innerHTML = `${locked ? '🔒' : '🌸'} ${f.name}<small>${locked ? 'Нужно пчёл: ' + f.reqBees : 'Множитель x' + f.mult}</small>`;
+    b.onclick = () => { if (!locked) { state.fieldId = f.id; initField(); renderUI(); } };
+    flList.appendChild(b);
+  });
 
-  if (chat) {
-    ctx.font = "11px sans-serif";
-    const w = ctx.measureText(chat).width + 14;
-    ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.roundRect(-w/2, -64, w, 20, 6); ctx.fill();
-    ctx.strokeStyle = "#222"; ctx.lineWidth = 1; ctx.stroke();
-    ctx.fillStyle = "#111"; ctx.fillText(chat, 0, -50);
-  }
-  ctx.restore();
+  // Tools
+  const tlList = document.getElementById('tools-list');
+  tlList.innerHTML = '';
+  window.SWARM_CONTENT.tools.forEach(t => {
+    const b = document.createElement('button');
+    b.className = 'btn';
+    const owned = state.unlockedTools.includes(t.id);
+    b.style.borderColor = state.toolId === t.id ? '#f5cd30' : '';
+    b.innerHTML = `${t.name}<small>${owned ? (state.toolId === t.id ? 'ЭКИПИРОВАНО' : 'Нажми выбрать') : 'Цена: ' + t.cost + '🍯'} | Сила: ${t.power}</small>`;
+    b.onclick = () => {
+      if (owned) { state.toolId = t.id; renderUI(); }
+      else if (state.honey >= t.cost) { state.honey -= t.cost; state.unlockedTools.push(t.id); state.toolId = t.id; playSfx('token'); renderUI(); }
+    };
+    tlList.appendChild(b);
+  });
+
+  // Bags
+  const bgList = document.getElementById('bags-list');
+  bgList.innerHTML = '';
+  window.SWARM_CONTENT.bags.forEach(bg => {
+    const b = document.createElement('button');
+    b.className = 'btn';
+    const owned = state.unlockedBags.includes(bg.id);
+    b.style.borderColor = state.bagId === bg.id ? '#f5cd30' : '';
+    b.innerHTML = `${bg.name}<small>${owned ? (state.bagId === bg.id ? 'ЭКИПИРОВАНО' : 'Выбрать') : 'Цена: ' + bg.cost + '🍯'} | Вмещает: ${bg.cap}</small>`;
+    b.onclick = () => {
+      if (owned) { state.bagId = bg.id; renderUI(); }
+      else if (state.honey >= bg.cost) { state.honey -= bg.cost; state.unlockedBags.push(bg.id); state.bagId = bg.id; playSfx('token'); renderUI(); }
+    };
+    bgList.appendChild(b);
+  });
 }
 
-function updateLeaderboard() {
-  const list = [{ name: "You (2017)", tix: Math.floor(state.tix), you: true }, ...bots.map(b => ({ name: b.name, tix: b.tix, you: false }))];
-  list.sort((a, b) => b.tix - a.tix);
-  document.getElementById('lb-list').innerHTML = list.slice(0, 6).map(p =>
-    `<div class="lb-row ${p.you ? 'lb-you' : ''}"><span>${p.name}</span><span>${p.tix}</span></div>`
-  ).join('');
-}
-
-let frame = 0;
 function update() {
-  frame++;
-  const gear = window.GAME_CONTENT.gears.find(g => g.id === state.gearId) || window.GAME_CONTENT.gears[0];
-  const spd = 4.0 + (gear.speedBonus || 0);
-  if (keys['KeyW'] || keys['ArrowUp']) state.y -= spd;
-  if (keys['KeyS'] || keys['ArrowDown']) state.y += spd;
-  if (keys['KeyA'] || keys['ArrowLeft']) state.x -= spd;
-  if (keys['KeyD'] || keys['ArrowRight']) state.x += spd;
+  if (mouse.down) digAt(mouse.x, mouse.y);
+  if (digPulse > 0) digPulse = Math.max(0, digPulse - 0.08);
+  if (hasteTimer > 0) hasteTimer--;
+  if (critTimer > 0) critTimer--;
 
-  state.x = Math.max(30, Math.min(MAP_W - 30, state.x));
-  state.y = Math.max(50, Math.min(MAP_H - 30, state.y));
+  // Regrow flowers
+  flowers.forEach(fl => { if (fl.growth < 1) fl.growth = Math.min(1, fl.growth + 0.0025); });
 
-  if (swingAnim > 0) swingAnim--;
-  if (shakeTime > 0) shakeTime--;
-  if (zoneCooldown > 0) zoneCooldown--;
-
-  const z = window.GAME_CONTENT.zones;
-  if (Math.hypot(state.x - z.sell.x, state.y - z.sell.y) < z.sell.r && state.bag > 0) {
-    state.tix += state.bag; playSound('coin');
-    addFloatText(state.x, state.y - 30, `+${state.bag} TIX!`, "#f5cd30");
-    state.bag = 0;
-  }
-  if (zoneCooldown === 0 && Math.hypot(state.x - z.egg.x, state.y - z.egg.y) < z.egg.r && state.tix >= z.egg.cost) {
-    state.tix -= z.egg.cost; zoneCooldown = 40; playSound('coin');
-    const pet = window.GAME_CONTENT.pets[Math.floor(Math.random() * window.GAME_CONTENT.pets.length)];
-    state.pets.push(pet);
-    if (state.pets.length > 3) state.pets.shift();
-    addFloatText(state.x, state.y - 42, `HATCHED: ${pet.name}!`, "#ff88ff");
-  }
-  if (zoneCooldown === 0 && z.bag && Math.hypot(state.x - z.bag.x, state.y - z.bag.y) < z.bag.r && state.tix >= z.bag.cost) {
-    state.tix -= z.bag.cost; state.maxBag += 15; zoneCooldown = 40; playSound('coin');
-    addFloatText(state.x, state.y - 42, `BAG UPGRADED!`, "#4aa3df");
-  }
-  if (zoneCooldown === 0 && Math.hypot(state.x - z.rebirth.x, state.y - z.rebirth.y) < z.rebirth.r && state.tix >= z.rebirth.cost) {
-    state.tix = 0; state.bag = 0; state.rebirths += 1; state.maxBag += 30; zoneCooldown = 50; playSound('coin');
-    addFloatText(state.x, state.y - 42, `REBIRTH #${state.rebirths}!`, "#ff5959");
-  }
-
-  bots.forEach(b => {
-    b.timer--;
-    if (b.timer <= 0) { b.vx = (Math.random() - 0.5) * 2.8; b.vy = (Math.random() - 0.5) * 2.8; b.timer = 60 + Math.random() * 70; }
-    b.x = Math.max(60, Math.min(MAP_W - 60, b.x + b.vx));
-    b.y = Math.max(540, Math.min(MAP_H - 60, b.y + b.vy));
-    b.chatTimer--;
-    if (b.chatTimer <= 0) {
-      b.chat = b.chat ? "" : BOT_PHRASES[Math.floor(Math.random() * BOT_PHRASES.length)];
-      b.chatTimer = b.chat ? 140 : 180 + Math.random() * 200;
+  // Convert pollen to honey
+  if (state.converting) {
+    if (state.pollen > 0) {
+      const rate = Math.max(2, Math.ceil(state.bees.length * 1.8));
+      const chunk = Math.min(state.pollen, rate);
+      state.pollen -= chunk;
+      state.honey += chunk;
+      if (Math.random() < 0.25) addPopup(W/2 + (Math.random()-0.5)*100, H/2, `+${chunk}🍯`, "#f5cd30");
+    } else {
+      state.converting = false;
     }
+  }
+
+  // Update Swarm Bees
+  const spdMult = hasteTimer > 0 ? 1.8 : 1.0;
+  beeEntities.forEach(b => {
+    b.timer--;
+    if (b.timer <= 0) {
+      b.tx = mouse.x + (Math.random() - 0.5) * 140;
+      b.ty = mouse.y + (Math.random() - 0.5) * 140;
+      b.timer = 35 + Math.random() * 45;
+      // Bee harvests flower & sometimes spawns token
+      if (!state.converting && state.pollen < getBag().cap) {
+        collectPollen(b.x, b.y, b.gather, false);
+        if (Math.random() < 0.14 && tokens.length < 10) {
+          tokens.push({ x: b.x, y: b.y, type: b.token, life: 450 });
+        }
+      }
+    }
+    const dx = b.tx - b.x, dy = b.ty - b.y;
+    const dist = Math.hypot(dx, dy) || 1;
+    b.x += (dx / dist) * b.speed * spdMult;
+    b.y += (dy / dist) * b.speed * spdMult;
+
+    // Auto-collect tokens if cursor touches
+    tokens.forEach((tk, i) => {
+      if (Math.hypot(tk.x - mouse.x, tk.y - mouse.y) < getTool().radius + 16) {
+        triggerToken(tk);
+        tokens.splice(i, 1);
+      }
+    });
   });
 
-  particles.forEach((p, i) => { p.y += p.vy; p.life--; if (p.life <= 0) particles.splice(i, 1); });
-  debris.forEach((d, i) => { d.x += d.vx; d.y += d.vy; d.vx *= 0.92; d.vy *= 0.92; d.life--; if (d.life <= 0) debris.splice(i, 1); });
+  tokens.forEach((tk, i) => { tk.life--; if (tk.life <= 0) tokens.splice(i, 1); });
+  popups.forEach((p, i) => { p.y += p.vy; p.life--; if (p.life <= 0) popups.splice(i, 1); });
 
-  document.getElementById('ui-tix').innerText = Math.floor(state.tix);
-  document.getElementById('ui-bag').innerText = `${Math.floor(state.bag)}/${state.maxBag}`;
-  document.getElementById('ui-reb').innerText = state.rebirths;
-  if (frame % 30 === 0) {
-    updateLeaderboard();
-    localStorage.setItem('rbx2017_v2', JSON.stringify(state));
-  }
+  // Update HUD
+  const bag = getBag();
+  document.getElementById('ui-honey').innerText = Math.floor(state.honey);
+  document.getElementById('ui-pollen').innerText = `${Math.floor(state.pollen)}/${bag.cap}`;
+  document.getElementById('ui-bees').innerText = `${state.bees.length}/28`;
+  const pct = Math.min(100, (state.pollen / bag.cap) * 100);
+  document.getElementById('pollen-bar-fill').style.width = pct + '%';
+  document.getElementById('pollen-bar-text').innerText = state.converting ? '⚡ ПЕРЕРАБОТКА В МЁД...' : `POLLEN: ${Math.floor(state.pollen)} / ${bag.cap}`;
+  localStorage.setItem('bss2d_save', JSON.stringify(state));
 }
 
 function draw() {
-  ctx.clearRect(0, 0, W, H);
-  const sx = shakeTime > 0 ? (Math.random() - 0.5) * 8 : 0;
-  const sy = shakeTime > 0 ? (Math.random() - 0.5) * 8 : 0;
-  const camX = W / 2 - state.x + sx, camY = H / 2 - state.y + sy;
-  ctx.save(); ctx.translate(camX, camY);
+  const f = getField();
+  ctx.fillStyle = f.bg;
+  ctx.fillRect(0, 0, W, H);
 
-  // Baseplates
-  ctx.fillStyle = "#4b974b"; ctx.fillRect(0, 0, MAP_W, 500);
-  ctx.fillStyle = "#333333"; ctx.fillRect(0, 500, MAP_W, MAP_H - 500);
-
-  // Classic Studs Grid
-  ctx.fillStyle = "rgba(255,255,255,0.1)";
-  for (let gx = 0; gx < MAP_W; gx += 32) {
-    for (let gy = 0; gy < MAP_H; gy += 32) {
-      ctx.beginPath(); ctx.arc(gx + 16, gy + 16, 5, 0, Math.PI * 2); ctx.fill();
+  // Classic 2017 Roblox Studs pattern
+  ctx.fillStyle = "rgba(255,255,255,0.07)";
+  for (let gx = 230; gx < W - 230; gx += 34) {
+    for (let gy = 45; gy < H - 50; gy += 34) {
+      ctx.beginPath(); ctx.arc(gx + 17, gy + 17, 4, 0, Math.PI * 2); ctx.fill();
     }
   }
 
-  // Border Wall
-  ctx.strokeStyle = "#111"; ctx.lineWidth = 12; ctx.strokeRect(0, 0, MAP_W, MAP_H);
-
-  // Zone Divider
-  ctx.fillStyle = "#e74c3c"; ctx.fillRect(0, 496, MAP_W, 8);
-  ctx.font = "bold 20px sans-serif"; ctx.textAlign = "left";
-  ctx.fillStyle = "#fff"; ctx.fillText("SAFE SPAWN & SHOPS", 30, 480);
-  ctx.fillStyle = "#ff6b6b"; ctx.fillText("CROSSROADS PVP ARENA (HIGH REWARDS)", 30, 528);
-
-  // Pad Zones
-  Object.values(window.GAME_CONTENT.zones).forEach(z => {
-    ctx.fillStyle = z.color; ctx.globalAlpha = 0.3;
-    ctx.beginPath(); ctx.arc(z.x, z.y, z.r, 0, Math.PI * 2); ctx.fill();
-    ctx.globalAlpha = 1; ctx.strokeStyle = z.color; ctx.lineWidth = 4; ctx.stroke();
-    ctx.fillStyle = "#fff"; ctx.font = "bold 13px sans-serif"; ctx.textAlign = "center";
-    ctx.fillText(z.label, z.x, z.y - 2);
-    if (z.sub) { ctx.font = "11px sans-serif"; ctx.fillStyle = "#eee"; ctx.fillText(z.sub, z.x, z.y + 14); }
+  // Flowers
+  flowers.forEach(fl => {
+    const sz = 10 + fl.growth * 14;
+    ctx.fillStyle = fl.color;
+    ctx.globalAlpha = 0.4 + fl.growth * 0.6;
+    ctx.fillRect(fl.x - sz/2, fl.y - sz/2, sz, sz);
+    if (fl.tier === 2) {
+      ctx.strokeStyle = "#f5cd30"; ctx.lineWidth = 2;
+      ctx.strokeRect(fl.x - sz/2, fl.y - sz/2, sz, sz);
+    }
+    ctx.globalAlpha = 1;
   });
 
-  // Nodes with HP bar
-  nodes.forEach(n => {
-    if (n.hitFlash > 0) n.hitFlash--;
-    ctx.fillStyle = n.hitFlash > 0 ? "#fff" : n.color;
-    ctx.fillRect(n.x - n.size/2, n.y - n.size/2, n.size, n.size);
-    ctx.strokeStyle = "#111"; ctx.lineWidth = 2; ctx.strokeRect(n.x - n.size/2, n.y - n.size/2, n.size, n.size);
-    // HP Bar
-    const bw = n.size + 10;
-    ctx.fillStyle = "#111"; ctx.fillRect(n.x - bw/2, n.y - n.size/2 - 12, bw, 5);
-    ctx.fillStyle = "#2ecc71"; ctx.fillRect(n.x - bw/2, n.y - n.size/2 - 12, bw * Math.max(0, n.hp / n.maxHp), 5);
+  // Ability Tokens on Field
+  tokens.forEach(tk => {
+    ctx.save(); ctx.translate(tk.x, tk.y + Math.sin(Date.now()*0.008)*4);
+    ctx.fillStyle = tk.type === 'honey' ? '#f5cd30' : (tk.type === 'bomb' ? '#ff9f43' : (tk.type === 'haste' ? '#2ecc71' : '#ff4757'));
+    ctx.beginPath(); ctx.arc(0, 0, 15, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.stroke();
+    ctx.fillStyle = "#111"; ctx.font = "bold 10px sans-serif"; ctx.textAlign = "center";
+    ctx.fillText(tk.type.toUpperCase(), 0, 3);
+    ctx.restore();
   });
 
-  // Debris
-  debris.forEach(d => {
-    ctx.fillStyle = d.color; ctx.fillRect(d.x - d.size/2, d.y - d.size/2, d.size, d.size);
+  // Swarm Bees (2017 Blocky Bees)
+  beeEntities.forEach(b => {
+    ctx.save(); ctx.translate(b.x, b.y);
+    ctx.fillStyle = "rgba(0,0,0,0.25)"; ctx.fillRect(-8, 12, 16, 5);
+    ctx.fillStyle = b.color; ctx.fillRect(-10, -7, 20, 14);
+    ctx.fillStyle = b.stripe; ctx.fillRect(-4, -7, 4, 14); ctx.fillRect(3, -7, 4, 14);
+    // Wings
+    ctx.fillStyle = "rgba(255,255,255,0.75)";
+    const wingY = Math.sin(Date.now() * 0.05 + b.idx) * 3;
+    ctx.fillRect(-5, -13 + wingY, 8, 6);
+    ctx.restore();
   });
 
-  // Bots & Player
-  bots.forEach(b => drawRobloxChar(b.x, b.y, b.color, b.name, false, b.chat));
-  drawRobloxChar(state.x, state.y, "#0d69ac", "You (2017)", true);
+  // Cursor Collector Ring
+  const tool = getTool();
+  ctx.save(); ctx.translate(mouse.x, mouse.y);
+  ctx.strokeStyle = tool.color;
+  ctx.lineWidth = 2 + digPulse * 4;
+  ctx.beginPath(); ctx.arc(0, 0, tool.radius * (1 - digPulse * 0.15), 0, Math.PI * 2); ctx.stroke();
+  ctx.restore();
 
-  // Pets
-  state.pets.forEach((p, i) => {
-    const ang = Date.now() * 0.0035 + i * 2.1;
-    const px = state.x + Math.cos(ang) * 44, py = state.y + Math.sin(ang) * 44;
-    ctx.fillStyle = p.color; ctx.fillRect(px - 9, py - 9, 18, 18);
-    ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.strokeRect(px - 9, py - 9, 18, 18);
-  });
-
-  // Floating text
-  particles.forEach(p => {
-    ctx.font = "bold 15px sans-serif"; ctx.fillStyle = p.color; ctx.textAlign = "center";
+  // Popups
+  popups.forEach(p => {
+    ctx.font = "bold 14px sans-serif"; ctx.fillStyle = p.color; ctx.textAlign = "center";
     ctx.fillText(p.text, p.x, p.y);
   });
 
-  ctx.restore();
   requestAnimationFrame(() => { update(); draw(); });
 }
+
+syncBeeEntities();
+initField();
+renderUI();
 draw();
