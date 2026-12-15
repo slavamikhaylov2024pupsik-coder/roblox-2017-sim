@@ -59,16 +59,16 @@ function syncBeeEntities() {
 function initField() {
   flowers = [];
   const f = getField();
-  const marginX = 245, marginY = 55;
-  const cols = Math.floor((W - marginX * 2) / 34);
-  const rows = Math.floor((H - marginY - 65) / 34);
+  const marginX = 310, marginY = 70;
+  const cols = Math.floor((W - marginX * 2) / 48);
+  const rows = Math.floor((H - marginY - 85) / 48);
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
       flowers.push({
-        x: marginX + c * 34 + 17,
-        y: marginY + r * 34 + 17,
+        x: marginX + c * 48 + 24,
+        y: marginY + r * 48 + 24,
         color: f.colors[Math.floor(Math.random() * f.colors.length)],
-        growth: 1.0, // 0.0 to 1.0
+        growth: 1.0,
         tier: Math.random() > 0.85 ? 2 : 1
       });
     }
@@ -76,7 +76,7 @@ function initField() {
 }
 
 function addPopup(x, y, text, color = "#fff") {
-  popups.push({ x, y, text, color, life: 45, vy: -1.3 });
+  popups.push({ x, y, text, color, life: 45, vy: -1.4 });
 }
 
 function collectPollen(x, y, amount, isCrit = false) {
@@ -85,7 +85,7 @@ function collectPollen(x, y, amount, isCrit = false) {
   const mult = getField().mult * (critTimer > 0 ? 2 : 1) * (isCrit ? 2.5 : 1);
   const gain = Math.ceil(amount * mult);
   state.pollen = Math.min(bag.cap, state.pollen + gain);
-  addPopup(x, y - 10, `+${gain}${isCrit ? '!' : ''}`, isCrit ? "#ff4757" : "#f5cd30");
+  addPopup(x, y - 12, `+${gain}${isCrit ? '!' : ''}`, isCrit ? "#ff4757" : "#f5cd30");
 }
 
 function digAt(x, y) {
@@ -97,13 +97,13 @@ function digAt(x, y) {
   playSfx('dig');
 
   if (state.pollen >= bag.cap) {
-    addPopup(x, y - 20, "РЮКЗАК ПОЛОН! СДАЙ МЁД!", "#ff4757");
+    addPopup(x, y - 24, "РЮКЗАК ПОЛОН! ЖМИ СДАТЬ В МЁД!", "#ff4757");
     return;
   }
 
   let total = 0;
   flowers.forEach(fl => {
-    if (fl.growth > 0.25 && Math.hypot(fl.x - x, fl.y - y) <= tool.radius) {
+    if (fl.growth > 0.25 && Math.hypot(fl.x - x, fl.y - y) <= tool.radius + 10) {
       total += tool.power * fl.tier * fl.growth;
       fl.growth = Math.max(0.05, fl.growth - 0.35);
     }
@@ -117,9 +117,8 @@ function digAt(x, y) {
 canvas.addEventListener('pointermove', e => { mouse.x = e.clientX; mouse.y = e.clientY; });
 canvas.addEventListener('pointerdown', e => {
   mouse.down = true; mouse.x = e.clientX; mouse.y = e.clientY;
-  // Check token pickup
   tokens.forEach((tk, i) => {
-    if (Math.hypot(tk.x - mouse.x, tk.y - mouse.y) < 36) {
+    if (Math.hypot(tk.x - mouse.x, tk.y - mouse.y) < 42) {
       triggerToken(tk);
       tokens.splice(i, 1);
     }
@@ -137,7 +136,7 @@ function triggerToken(tk) {
   } else if (tk.type === 'bomb') {
     addPopup(tk.x, tk.y, "POLLEN BOMB!", "#ff9f43");
     flowers.forEach(fl => {
-      if (Math.hypot(fl.x - tk.x, fl.y - tk.y) < 130 && fl.growth > 0.2) {
+      if (Math.hypot(fl.x - tk.x, fl.y - tk.y) < 150 && fl.growth > 0.2) {
         collectPollen(fl.x, fl.y, getTool().power * 1.5, false);
         fl.growth = 0.08;
       }
@@ -151,7 +150,18 @@ function triggerToken(tk) {
   }
 }
 
-// Side Panels UI Actions
+// Tabs switching
+document.querySelectorAll('.tab-btn').forEach(btn => {
+  btn.onclick = () => {
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    const target = btn.dataset.tab;
+    ['tools', 'bags', 'fields'].forEach(t => {
+      document.getElementById('tab-' + t).style.display = t === target ? 'flex' : 'none';
+    });
+  };
+});
+
 document.getElementById('btn-convert').onclick = () => {
   if (state.pollen > 0) {
     state.converting = !state.converting;
@@ -160,7 +170,7 @@ document.getElementById('btn-convert').onclick = () => {
 };
 
 document.getElementById('btn-buy-egg').onclick = () => {
-  if (state.honey >= state.eggCost && state.bees.length < 28) {
+  if (state.honey >= state.eggCost && state.bees.length < 25) {
     state.honey -= state.eggCost;
     state.eggCost = Math.floor(state.eggCost * 1.45);
     const pool = window.SWARM_CONTENT.beeTypes;
@@ -171,7 +181,7 @@ document.getElementById('btn-buy-egg').onclick = () => {
     else if (roll > 0.50) chosen = pool[Math.min(2, pool.length - 1)];
     state.bees.push({ typeId: chosen.id, level: 1 });
     syncBeeEntities(); renderUI(); playSfx('token');
-    addPopup(W/2, H/2, `NEW BEE: ${chosen.name}!`, chosen.color);
+    addPopup(W/2, H/2, `НОВАЯ ПЧЕЛА: ${chosen.name}!`, chosen.color);
   }
 };
 
@@ -184,7 +194,7 @@ document.getElementById('btn-royal-jelly').onclick = () => {
     const chosen = rares[Math.floor(Math.random() * rares.length)];
     state.bees[idx].typeId = chosen.id;
     syncBeeEntities(); renderUI(); playSfx('token');
-    addPopup(W/2, H/2, `MUTATED TO ${chosen.name}!`, "#a29bfe");
+    addPopup(W/2, H/2, `МУТАЦИЯ: ${chosen.name}!`, "#a29bfe");
   }
 };
 
@@ -192,10 +202,9 @@ function renderUI() {
   document.getElementById('egg-cost').innerText = state.eggCost;
   document.getElementById('rj-cost').innerText = state.rjCost;
 
-  // Hive Grid
   const hg = document.getElementById('hive-grid');
   hg.innerHTML = '';
-  for (let i = 0; i < 28; i++) {
+  for (let i = 0; i < 25; i++) {
     const slot = document.createElement('div');
     slot.className = 'hive-slot';
     if (state.bees[i]) {
@@ -208,28 +217,13 @@ function renderUI() {
     hg.appendChild(slot);
   }
 
-  // Fields
-  const flList = document.getElementById('fields-list');
-  flList.innerHTML = '';
-  window.SWARM_CONTENT.fields.forEach(f => {
-    const b = document.createElement('button');
-    b.className = 'btn';
-    const locked = state.bees.length < f.reqBees;
-    b.style.borderColor = state.fieldId === f.id ? '#2ecc71' : '';
-    b.innerHTML = `${locked ? '🔒' : '🌸'} ${f.name}<small>${locked ? 'Нужно пчёл: ' + f.reqBees : 'Множитель x' + f.mult}</small>`;
-    b.onclick = () => { if (!locked) { state.fieldId = f.id; initField(); renderUI(); } };
-    flList.appendChild(b);
-  });
-
-  // Tools
-  const tlList = document.getElementById('tools-list');
+  const tlList = document.getElementById('tab-tools');
   tlList.innerHTML = '';
   window.SWARM_CONTENT.tools.forEach(t => {
     const b = document.createElement('button');
-    b.className = 'btn';
     const owned = state.unlockedTools.includes(t.id);
-    b.style.borderColor = state.toolId === t.id ? '#f5cd30' : '';
-    b.innerHTML = `${t.name}<small>${owned ? (state.toolId === t.id ? 'ЭКИПИРОВАНО' : 'Нажми выбрать') : 'Цена: ' + t.cost + '🍯'} | Сила: ${t.power}</small>`;
+    b.className = 'shop-item' + (state.toolId === t.id ? ' equipped' : '');
+    b.innerHTML = `${t.name}<small>${owned ? (state.toolId === t.id ? '✅ Выбрано' : 'Нажми чтобы взять') : 'Цена: ' + t.cost + '🍯'} • Сила: ${t.power}</small>`;
     b.onclick = () => {
       if (owned) { state.toolId = t.id; renderUI(); }
       else if (state.honey >= t.cost) { state.honey -= t.cost; state.unlockedTools.push(t.id); state.toolId = t.id; playSfx('token'); renderUI(); }
@@ -237,20 +231,29 @@ function renderUI() {
     tlList.appendChild(b);
   });
 
-  // Bags
-  const bgList = document.getElementById('bags-list');
+  const bgList = document.getElementById('tab-bags');
   bgList.innerHTML = '';
   window.SWARM_CONTENT.bags.forEach(bg => {
     const b = document.createElement('button');
-    b.className = 'btn';
     const owned = state.unlockedBags.includes(bg.id);
-    b.style.borderColor = state.bagId === bg.id ? '#f5cd30' : '';
-    b.innerHTML = `${bg.name}<small>${owned ? (state.bagId === bg.id ? 'ЭКИПИРОВАНО' : 'Выбрать') : 'Цена: ' + bg.cost + '🍯'} | Вмещает: ${bg.cap}</small>`;
+    b.className = 'shop-item' + (state.bagId === bg.id ? ' equipped' : '');
+    b.innerHTML = `${bg.name}<small>${owned ? (state.bagId === bg.id ? '✅ Выбрано' : 'Нажми чтобы надеть') : 'Цена: ' + bg.cost + '🍯'} • Объем: ${bg.cap}</small>`;
     b.onclick = () => {
       if (owned) { state.bagId = bg.id; renderUI(); }
       else if (state.honey >= bg.cost) { state.honey -= bg.cost; state.unlockedBags.push(bg.id); state.bagId = bg.id; playSfx('token'); renderUI(); }
     };
     bgList.appendChild(b);
+  });
+
+  const flList = document.getElementById('tab-fields');
+  flList.innerHTML = '';
+  window.SWARM_CONTENT.fields.forEach(f => {
+    const b = document.createElement('button');
+    const locked = state.bees.length < f.reqBees;
+    b.className = 'shop-item' + (state.fieldId === f.id ? ' equipped' : '') + (locked ? ' locked' : '');
+    b.innerHTML = `${locked ? '🔒' : '🌸'} ${f.name}<small>${locked ? 'Откроется при ' + f.reqBees + ' пчёлах' : 'Доход x' + f.mult}</small>`;
+    b.onclick = () => { if (!locked) { state.fieldId = f.id; initField(); renderUI(); } };
+    flList.appendChild(b);
   });
 }
 
@@ -260,31 +263,27 @@ function update() {
   if (hasteTimer > 0) hasteTimer--;
   if (critTimer > 0) critTimer--;
 
-  // Regrow flowers
   flowers.forEach(fl => { if (fl.growth < 1) fl.growth = Math.min(1, fl.growth + 0.0025); });
 
-  // Convert pollen to honey
   if (state.converting) {
     if (state.pollen > 0) {
-      const rate = Math.max(2, Math.ceil(state.bees.length * 1.8));
+      const rate = Math.max(2, Math.ceil(state.bees.length * 2.2));
       const chunk = Math.min(state.pollen, rate);
       state.pollen -= chunk;
       state.honey += chunk;
-      if (Math.random() < 0.25) addPopup(W/2 + (Math.random()-0.5)*100, H/2, `+${chunk}🍯`, "#f5cd30");
+      if (Math.random() < 0.25) addPopup(W/2 + (Math.random()-0.5)*120, H/2, `+${chunk}🍯`, "#f5cd30");
     } else {
       state.converting = false;
     }
   }
 
-  // Update Swarm Bees
   const spdMult = hasteTimer > 0 ? 1.8 : 1.0;
   beeEntities.forEach(b => {
     b.timer--;
     if (b.timer <= 0) {
-      b.tx = mouse.x + (Math.random() - 0.5) * 140;
-      b.ty = mouse.y + (Math.random() - 0.5) * 140;
+      b.tx = mouse.x + (Math.random() - 0.5) * 160;
+      b.ty = mouse.y + (Math.random() - 0.5) * 160;
       b.timer = 35 + Math.random() * 45;
-      // Bee harvests flower & sometimes spawns token
       if (!state.converting && state.pollen < getBag().cap) {
         collectPollen(b.x, b.y, b.gather, false);
         if (Math.random() < 0.14 && tokens.length < 10) {
@@ -297,9 +296,8 @@ function update() {
     b.x += (dx / dist) * b.speed * spdMult;
     b.y += (dy / dist) * b.speed * spdMult;
 
-    // Auto-collect tokens if cursor touches
     tokens.forEach((tk, i) => {
-      if (Math.hypot(tk.x - mouse.x, tk.y - mouse.y) < getTool().radius + 16) {
+      if (Math.hypot(tk.x - mouse.x, tk.y - mouse.y) < getTool().radius + 20) {
         triggerToken(tk);
         tokens.splice(i, 1);
       }
@@ -309,14 +307,18 @@ function update() {
   tokens.forEach((tk, i) => { tk.life--; if (tk.life <= 0) tokens.splice(i, 1); });
   popups.forEach((p, i) => { p.y += p.vy; p.life--; if (p.life <= 0) popups.splice(i, 1); });
 
-  // Update HUD
   const bag = getBag();
+  const isFull = state.pollen >= bag.cap;
+  const convBtn = document.getElementById('btn-convert');
+  convBtn.classList.toggle('pulse', isFull);
+  document.getElementById('convert-status').innerText = isFull ? '🔥 РЮКЗАК ПОЛОН! ЖМИ СЮДА!' : (state.converting ? '⚡ Перерабатываем...' : 'Перевести пыльцу в мёд');
+
   document.getElementById('ui-honey').innerText = Math.floor(state.honey);
-  document.getElementById('ui-pollen').innerText = `${Math.floor(state.pollen)}/${bag.cap}`;
-  document.getElementById('ui-bees').innerText = `${state.bees.length}/28`;
+  document.getElementById('ui-pollen').innerText = `${Math.floor(state.pollen)} / ${bag.cap}`;
+  document.getElementById('ui-bees').innerText = `${state.bees.length} / 25`;
   const pct = Math.min(100, (state.pollen / bag.cap) * 100);
   document.getElementById('pollen-bar-fill').style.width = pct + '%';
-  document.getElementById('pollen-bar-text').innerText = state.converting ? '⚡ ПЕРЕРАБОТКА В МЁД...' : `POLLEN: ${Math.floor(state.pollen)} / ${bag.cap}`;
+  document.getElementById('pollen-bar-text').innerText = state.converting ? '⚡ ПЕРЕРАБОТКА В МЁД...' : `ПЫЛЬЦА: ${Math.floor(state.pollen)} / ${bag.cap}`;
   localStorage.setItem('bss2d_save', JSON.stringify(state));
 }
 
@@ -325,62 +327,55 @@ function draw() {
   ctx.fillStyle = f.bg;
   ctx.fillRect(0, 0, W, H);
 
-  // Classic 2017 Roblox Studs pattern
   ctx.fillStyle = "rgba(255,255,255,0.07)";
-  for (let gx = 230; gx < W - 230; gx += 34) {
-    for (let gy = 45; gy < H - 50; gy += 34) {
-      ctx.beginPath(); ctx.arc(gx + 17, gy + 17, 4, 0, Math.PI * 2); ctx.fill();
+  for (let gx = 295; gx < W - 295; gx += 48) {
+    for (let gy = 55; gy < H - 65; gy += 48) {
+      ctx.beginPath(); ctx.arc(gx + 24, gy + 24, 5, 0, Math.PI * 2); ctx.fill();
     }
   }
 
-  // Flowers
   flowers.forEach(fl => {
-    const sz = 10 + fl.growth * 14;
+    const sz = 16 + fl.growth * 20;
     ctx.fillStyle = fl.color;
-    ctx.globalAlpha = 0.4 + fl.growth * 0.6;
+    ctx.globalAlpha = 0.45 + fl.growth * 0.55;
     ctx.fillRect(fl.x - sz/2, fl.y - sz/2, sz, sz);
     if (fl.tier === 2) {
-      ctx.strokeStyle = "#f5cd30"; ctx.lineWidth = 2;
+      ctx.strokeStyle = "#f5cd30"; ctx.lineWidth = 2.5;
       ctx.strokeRect(fl.x - sz/2, fl.y - sz/2, sz, sz);
     }
     ctx.globalAlpha = 1;
   });
 
-  // Ability Tokens on Field
   tokens.forEach(tk => {
-    ctx.save(); ctx.translate(tk.x, tk.y + Math.sin(Date.now()*0.008)*4);
+    ctx.save(); ctx.translate(tk.x, tk.y + Math.sin(Date.now()*0.008)*5);
     ctx.fillStyle = tk.type === 'honey' ? '#f5cd30' : (tk.type === 'bomb' ? '#ff9f43' : (tk.type === 'haste' ? '#2ecc71' : '#ff4757'));
-    ctx.beginPath(); ctx.arc(0, 0, 15, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.stroke();
-    ctx.fillStyle = "#111"; ctx.font = "bold 10px sans-serif"; ctx.textAlign = "center";
-    ctx.fillText(tk.type.toUpperCase(), 0, 3);
+    ctx.beginPath(); ctx.arc(0, 0, 19, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = "#fff"; ctx.lineWidth = 2.5; ctx.stroke();
+    ctx.fillStyle = "#111"; ctx.font = "bold 11px sans-serif"; ctx.textAlign = "center";
+    ctx.fillText(tk.type.toUpperCase(), 0, 4);
     ctx.restore();
   });
 
-  // Swarm Bees (2017 Blocky Bees)
   beeEntities.forEach(b => {
     ctx.save(); ctx.translate(b.x, b.y);
-    ctx.fillStyle = "rgba(0,0,0,0.25)"; ctx.fillRect(-8, 12, 16, 5);
-    ctx.fillStyle = b.color; ctx.fillRect(-10, -7, 20, 14);
-    ctx.fillStyle = b.stripe; ctx.fillRect(-4, -7, 4, 14); ctx.fillRect(3, -7, 4, 14);
-    // Wings
-    ctx.fillStyle = "rgba(255,255,255,0.75)";
-    const wingY = Math.sin(Date.now() * 0.05 + b.idx) * 3;
-    ctx.fillRect(-5, -13 + wingY, 8, 6);
+    ctx.fillStyle = "rgba(0,0,0,0.28)"; ctx.fillRect(-11, 15, 22, 6);
+    ctx.fillStyle = b.color; ctx.fillRect(-13, -9, 26, 18);
+    ctx.fillStyle = b.stripe; ctx.fillRect(-5, -9, 5, 18); ctx.fillRect(4, -9, 5, 18);
+    ctx.fillStyle = "rgba(255,255,255,0.8)";
+    const wingY = Math.sin(Date.now() * 0.05 + b.idx) * 4;
+    ctx.fillRect(-6, -16 + wingY, 10, 7);
     ctx.restore();
   });
 
-  // Cursor Collector Ring
   const tool = getTool();
   ctx.save(); ctx.translate(mouse.x, mouse.y);
   ctx.strokeStyle = tool.color;
-  ctx.lineWidth = 2 + digPulse * 4;
-  ctx.beginPath(); ctx.arc(0, 0, tool.radius * (1 - digPulse * 0.15), 0, Math.PI * 2); ctx.stroke();
+  ctx.lineWidth = 3 + digPulse * 4;
+  ctx.beginPath(); ctx.arc(0, 0, (tool.radius + 10) * (1 - digPulse * 0.15), 0, Math.PI * 2); ctx.stroke();
   ctx.restore();
 
-  // Popups
   popups.forEach(p => {
-    ctx.font = "bold 14px sans-serif"; ctx.fillStyle = p.color; ctx.textAlign = "center";
+    ctx.font = "bold 16px sans-serif"; ctx.fillStyle = p.color; ctx.textAlign = "center";
     ctx.fillText(p.text, p.x, p.y);
   });
 

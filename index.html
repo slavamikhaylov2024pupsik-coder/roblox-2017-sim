@@ -3,91 +3,139 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>Bee Swarm 2D Simulator [2017 Classic]</title>
+  <title>Bee Swarm 2D Simulator [2017]</title>
   <style>
     * { box-sizing: border-box; user-select: none; margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, sans-serif; }
     body { overflow: hidden; background: #1e272e; color: #fff; }
     canvas { display: block; cursor: crosshair; }
+
+    /* Roblox 2017 Clean Topbar */
     #topbar {
-      position: fixed; top: 0; left: 0; width: 100%; height: 38px;
-      background: rgba(20, 22, 25, 0.92); border-bottom: 2px solid #f5cd30;
-      display: flex; align-items: center; justify-content: space-between; padding: 0 14px; z-index: 20;
+      position: fixed; top: 0; left: 0; width: 100%; height: 48px;
+      background: rgba(18, 20, 24, 0.95); border-bottom: 3px solid #f5cd30;
+      display: flex; align-items: center; justify-content: space-between; padding: 0 20px; z-index: 30;
     }
-    .rbx-badge { background: #fff; color: #111; font-weight: 900; padding: 1px 6px; border-radius: 3px; font-size: 13px; margin-right: 8px; }
-    .top-stats { display: flex; gap: 18px; font-weight: 800; font-size: 14px; }
-    .c-honey { color: #f5cd30; text-shadow: 0 0 8px rgba(245,205,48,0.4); }
+    .brand { display: flex; align-items: center; gap: 10px; font-size: 16px; font-weight: 900; letter-spacing: 0.5px; }
+    .rbx-badge { background: #fff; color: #111; padding: 2px 8px; border-radius: 4px; font-size: 15px; }
+    .top-stats { display: flex; gap: 24px; font-size: 17px; font-weight: 900; }
+    .c-honey { color: #f5cd30; }
     .c-pollen { color: #ffffff; }
     .c-bees { color: #ff9f43; }
-    .side-panel {
-      position: fixed; top: 48px; bottom: 12px; width: 220px;
-      background: rgba(20, 22, 25, 0.88); border: 2px solid rgba(255,255,255,0.15);
-      border-radius: 8px; padding: 10px; display: flex; flex-direction: column; gap: 8px;
-      overflow-y: auto; z-index: 15; backdrop-filter: blur(4px);
+
+    /* Left Panel: Only Core Hive Actions + Compact Tabs */
+    #left-panel {
+      position: fixed; top: 60px; left: 14px; width: 270px;
+      background: rgba(18, 20, 24, 0.92); border: 2px solid rgba(255,255,255,0.18);
+      border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 12px;
+      z-index: 20; box-shadow: 0 8px 24px rgba(0,0,0,0.45);
     }
-    #left-panel { left: 10px; }
-    #right-panel { right: 10px; }
-    .panel-title { font-size: 12px; font-weight: 900; text-transform: uppercase; color: #f5cd30; border-bottom: 1px solid rgba(255,255,255,0.15); padding-bottom: 4px; letter-spacing: 0.5px; }
-    .btn {
-      background: linear-gradient(180deg, #34495e, #2c3e50); border: 1px solid #576574;
-      color: #fff; padding: 8px 10px; border-radius: 6px; cursor: pointer; text-align: left;
-      transition: transform 0.08s, border-color 0.15s; font-size: 12px;
+    .big-btn {
+      width: 100%; padding: 13px 14px; border-radius: 8px; border: 2px solid transparent;
+      color: #fff; font-size: 15px; font-weight: 900; cursor: pointer; text-align: left;
+      transition: transform 0.08s, filter 0.15s;
     }
-    .btn:hover { border-color: #f5cd30; transform: translateY(-1px); }
-    .btn:active { transform: scale(0.97); }
-    .btn-gold { background: linear-gradient(180deg, #f39c12, #d35400); border-color: #f5cd30; font-weight: 800; text-align: center; }
-    .btn-green { background: linear-gradient(180deg, #27ae60, #1e8449); border-color: #2ecc71; font-weight: 800; }
-    .btn small { display: block; color: #dcdde1; font-size: 10px; margin-top: 2px; }
-    .hive-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+    .big-btn:hover { filter: brightness(1.1); transform: translateY(-1px); }
+    .big-btn:active { transform: scale(0.97); }
+    .big-btn small { display: block; font-size: 12px; font-weight: 600; opacity: 0.9; margin-top: 3px; }
+    .btn-convert { background: linear-gradient(180deg, #f39c12, #d35400); border-color: #f5cd30; text-align: center; }
+    .btn-convert.pulse { animation: pulseGold 0.8s infinite alternate; }
+    @keyframes pulseGold { from { box-shadow: 0 0 5px #f5cd30; } to { box-shadow: 0 0 22px #f5cd30; transform: scale(1.02); } }
+    .btn-egg { background: linear-gradient(180deg, #27ae60, #1e8449); border-color: #2ecc71; }
+    .btn-rj { background: linear-gradient(180deg, #8e44ad, #6c3483); border-color: #a29bfe; }
+
+    .section-lbl { font-size: 12px; font-weight: 800; color: #f5cd30; text-transform: uppercase; letter-spacing: 0.8px; }
+    .hive-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; }
     .hive-slot {
       aspect-ratio: 1; background: rgba(255,255,255,0.06); border: 1px solid rgba(245,205,48,0.3);
-      border-radius: 4px; display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: bold;
+      border-radius: 5px; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 900;
+    }
+
+    /* Right Panel: Clean Tabbed Drawer (No Clutter!) */
+    #right-panel {
+      position: fixed; top: 60px; right: 14px; width: 280px; max-height: calc(100vh - 80px);
+      background: rgba(18, 20, 24, 0.92); border: 2px solid rgba(255,255,255,0.18);
+      border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 10px;
+      z-index: 20; box-shadow: 0 8px 24px rgba(0,0,0,0.45);
+    }
+    .tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+    .tab-btn {
+      padding: 9px 4px; background: rgba(255,255,255,0.08); border: 2px solid transparent;
+      border-radius: 7px; color: #ccc; font-size: 13px; font-weight: 800; cursor: pointer;
+    }
+    .tab-btn.active { background: #2c3e50; border-color: #f5cd30; color: #fff; }
+    .tab-content { display: flex; flex-direction: column; gap: 8px; overflow-y: auto; padding-right: 2px; }
+    .shop-item {
+      background: #2c3e50; border: 2px solid #485460; border-radius: 8px; padding: 11px 12px;
+      color: #fff; cursor: pointer; text-align: left; font-size: 14px; font-weight: 800;
+    }
+    .shop-item:hover { border-color: #f5cd30; }
+    .shop-item.equipped { border-color: #2ecc71; background: #1e3729; }
+    .shop-item.locked { opacity: 0.6; cursor: not-allowed; }
+    .shop-item small { display: block; font-size: 12px; font-weight: 600; color: #dcdde1; margin-top: 3px; }
+
+    /* Bottom Big Pollen Bar */
+    #bottom-hud {
+      position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%);
+      display: flex; flex-direction: column; align-items: center; gap: 6px; z-index: 25;
     }
     #pollen-bar-wrap {
-      position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%);
-      width: 340px; height: 24px; background: rgba(0,0,0,0.8); border: 2px solid #fff;
-      border-radius: 12px; overflow: hidden; z-index: 20;
+      width: 420px; height: 32px; background: rgba(15, 17, 20, 0.9); border: 3px solid #fff;
+      border-radius: 16px; overflow: hidden; position: relative; box-shadow: 0 4px 16px rgba(0,0,0,0.6);
     }
-    #pollen-bar-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #f1c40f, #e67e22); transition: width 0.1s; }
+    #pollen-bar-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #f5cd30, #e67e22); transition: width 0.1s; }
     #pollen-bar-text {
       position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
-      font-size: 11px; font-weight: 900; text-shadow: 1px 1px 2px #000;
+      font-size: 14px; font-weight: 900; text-shadow: 1px 1px 3px #000; letter-spacing: 0.5px;
     }
-    #ver-tag { position: fixed; bottom: 44px; left: 50%; transform: translateX(-50%); font-size: 11px; color: #2ecc71; background: rgba(0,0,0,0.65); padding: 2px 8px; border-radius: 4px; font-family: monospace; z-index: 20; }
+    #ver-tag { font-size: 11px; color: #2ecc71; background: rgba(0,0,0,0.7); padding: 2px 10px; border-radius: 6px; font-family: monospace; }
   </style>
 </head>
 <body>
   <div id="topbar">
-    <div><span class="rbx-badge">R</span><b>BEE SWARM 2D SIMULATOR [2017]</b></div>
+    <div class="brand"><span class="rbx-badge">R</span><span>BEE SWARM 2D [2017]</span></div>
     <div class="top-stats">
-      <span class="c-honey">🍯 Honey: <span id="ui-honey">50</span></span>
-      <span class="c-pollen">🌼 Pollen: <span id="ui-pollen">0/50</span></span>
-      <span class="c-bees">🐝 Swarm: <span id="ui-bees">1/25</span></span>
+      <span class="c-honey">🍯 <span id="ui-honey">50</span></span>
+      <span class="c-pollen">🌼 <span id="ui-pollen">0 / 50</span></span>
+      <span class="c-bees">🐝 <span id="ui-bees">1 / 25</span></span>
     </div>
   </div>
 
-  <div id="left-panel" class="side-panel">
-    <div class="panel-title">🍯 Улей и База</div>
-    <button class="btn btn-gold" id="btn-convert">⚡ СДАТЬ ПЫЛЬЦУ В МЁД<small id="convert-status">Нажми или жди пчёл</small></button>
-    <button class="btn btn-green" id="btn-buy-egg">🥚 Купить Basic Egg (<span id="egg-cost">50</span>🍯)<small>Вылупить новую пчелу в рой</small></button>
-    <button class="btn" id="btn-royal-jelly">⭐ Royal Jelly (<span id="rj-cost">250</span>🍯)<small>Мутировать случайную пчелу!</small></button>
-    <div class="panel-title">🐝 Твой Улей (Слоты)</div>
+  <div id="left-panel">
+    <button class="big-btn btn-convert" id="btn-convert">
+      ⚡ СДАТЬ В МЁД
+      <small id="convert-status">Кликай по цветам в центре</small>
+    </button>
+    <button class="big-btn btn-egg" id="btn-buy-egg">
+      🥚 Новая пчела (<span id="egg-cost">50</span>🍯)
+      <small>Увеличивает рой и добычу</small>
+    </button>
+    <button class="big-btn btn-rj" id="btn-royal-jelly">
+      ⭐ Royal Jelly (<span id="rj-cost">250</span>🍯)
+      <small>Мутировать случайную пчелу</small>
+    </button>
+    <div class="section-lbl">🐝 Улей (Слоты роя)</div>
     <div class="hive-grid" id="hive-grid"></div>
-    <div class="panel-title">🌍 Поля (Локации)</div>
-    <div id="fields-list" style="display:flex;flex-direction:column;gap:5px;"></div>
   </div>
 
-  <div id="right-panel" class="side-panel">
-    <div class="panel-title">⛏ Копалки (Курсор)</div>
-    <div id="tools-list" style="display:flex;flex-direction:column;gap:5px;"></div>
-    <div class="panel-title">🎒 Рюкзаки (Вместимость)</div>
-    <div id="bags-list" style="display:flex;flex-direction:column;gap:5px;"></div>
+  <div id="right-panel">
+    <div class="tabs">
+      <button class="tab-btn active" data-tab="tools">⛏ Копалки</button>
+      <button class="tab-btn" data-tab="bags">🎒 Рюкзаки</button>
+      <button class="tab-btn" data-tab="fields">🌍 Поля</button>
+    </div>
+    <div id="tab-tools" class="tab-content"></div>
+    <div id="tab-bags" class="tab-content" style="display:none;"></div>
+    <div id="tab-fields" class="tab-content" style="display:none;"></div>
   </div>
 
-  <div id="ver-tag">v1.0.0 | Auto-Evolving Swarm</div>
-  <div id="pollen-bar-wrap">
-    <div id="pollen-bar-fill"></div>
-    <div id="pollen-bar-text">POLLEN: 0 / 50</div>
+  <div id="bottom-hud">
+    <div id="ver-tag">v1.1.0 | Clean UX Edition</div>
+    <div id="pollen-bar-wrap">
+      <div id="pollen-bar-fill"></div>
+      <div id="pollen-bar-text">ПЫЛЬЦА: 0 / 50</div>
+    </div>
   </div>
+
   <canvas id="game"></canvas>
   <script src="content.js"></script>
   <script src="game.js"></script>
