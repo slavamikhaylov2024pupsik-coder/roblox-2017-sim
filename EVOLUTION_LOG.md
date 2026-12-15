@@ -1,0 +1,1 @@
+- Updated `content.js` (exponential_content) using `models/gemini-3-flash-preview`
