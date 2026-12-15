@@ -1,7 +1,31 @@
-import os, json, re, random, urllib.request
+import os, json, re, random, urllib.request, urllib.error
 
-API_KEY = os.environ["GEMINI_API_KEY"]
-URL = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={API_KEY}"
+API_KEY = os.environ["GEMINI_API_KEY"].strip()
+
+def get_working_model():
+    list_url = f"https://generativelanguage.googleapis.com/v1beta/models?key={API_KEY}"
+    req = urllib.request.Request(list_url)
+    with urllib.request.urlopen(req, timeout=30) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
+        models = [
+            m["name"] for m in data.get("models", [])
+            if "generateContent" in m.get("supportedGenerationMethods", [])
+            and "gemini" in m["name"]
+            and "vision" not in m["name"]
+            and "embedding" not in m["name"]
+            and "image" not in m["name"]
+        ]
+    for preferred in ["flash", "pro", "gemini"]:
+        for m in models:
+            if preferred in m:
+                return m
+    if models:
+        return models[0]
+    raise RuntimeError("No Gemini models available for this API key")
+
+model_name = get_working_model()
+print(f"Using model: {model_name}")
+URL = f"https://generativelanguage.googleapis.com/v1beta/{model_name}:generateContent?key={API_KEY}"
 
 target_file = random.choice(["content.js", "content.js", "game.js"])
 print(f"Target for evolution: {target_file}")
@@ -17,7 +41,7 @@ Current `content.js`:
 ```javascript
 {content_code}
 ```
-Add 1 new iconic 2017 Roblox gear (e.g. Gravity Coil, Hyperlaser Gun, Darkheart, Rainbow Carpet), OR 1 new rare Pet, OR 1 new high-reward Block/Boss node.
+Add 1 new iconic 2017 Roblox gear (e.g. Gravity Coil, Hyperlaser Gun, Darkheart, Rainbow Carpet, Subspace Tripmine), OR 1 new rare Pet, OR 1 new high-reward Block/Boss node.
 Rules:
 1. Increment patch version in `version` (e.g. "2.0.0" -> "2.0.1").
 2. Update `lastUpdateNote` with a short title of the new feature (max 32 chars).
