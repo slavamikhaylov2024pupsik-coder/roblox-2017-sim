@@ -2,30 +2,23 @@ import os, json, re, random, urllib.request, urllib.error
 
 API_KEY = os.environ["GEMINI_API_KEY"].strip()
 
-def get_working_model():
+def get_working_models():
     list_url = f"https://generativelanguage.googleapis.com/v1beta/models?key={API_KEY}"
     req = urllib.request.Request(list_url)
+    bad_keywords = ["tts", "audio", "vision", "embedding", "image", "imagen", "veo", "robotics", "computer-use", "deep-research", "aqa"]
     with urllib.request.urlopen(req, timeout=30) as resp:
         data = json.loads(resp.read().decode("utf-8"))
         models = [
             m["name"] for m in data.get("models", [])
             if "generateContent" in m.get("supportedGenerationMethods", [])
-            and "gemini" in m["name"]
-            and "vision" not in m["name"]
-            and "embedding" not in m["name"]
-            and "image" not in m["name"]
+            and "gemini" in m["name"].lower()
+            and not any(bad in m["name"].lower() for bad in bad_keywords)
         ]
-    for preferred in ["flash", "pro", "gemini"]:
-        for m in models:
-            if preferred in m:
-                return m
-    if models:
-        return models[0]
-    raise RuntimeError("No Gemini models available for this API key")
-
-model_name = get_working_model()
-print(f"Using model: {model_name}")
-URL = f"https://generativelanguage.googleapis.com/v1beta/{model_name}:generateContent?key={API_KEY}"
+    # Sort so standard flash/pro models go first
+    models.sort(key=lambda x: (0 if "flash" in x and "lite" not in x else (1 if "flash" in x else (2 if "pro" in x else 3)), x))
+    if not models:
+        raise RuntimeError("No text Gemini models available")
+    return models
 
 target_file = random.choice(["content.js", "content.js", "game.js"])
 print(f"Target for evolution: {target_file}")
@@ -64,16 +57,29 @@ Rules:
 3. Return ONLY the complete raw JavaScript code for `game.js` without markdown fences."""
 
 payload = json.dumps({"contents": [{"parts": [{"text": prompt}]}]}).encode("utf-8")
-req = urllib.request.Request(URL, data=payload, headers={"Content-Type": "application/json"})
+models = get_working_models()
 
-with urllib.request.urlopen(req, timeout=90) as resp:
-    data = json.loads(resp.read().decode("utf-8"))
-    new_code = data["candidates"][0]["content"]["parts"][0]["text"]
-    new_code = re.sub(r"^```[a-zA-Z]*\n|```$", "", new_code.strip(), flags=re.MULTILINE).strip()
+new_code = None
+for model_name in models:
+    print(f"Trying model: {model_name}")
+    URL = f"https://generativelanguage.googleapis.com/v1beta/{model_name}:generateContent?key={API_KEY}"
+    req = urllib.request.Request(URL, data=payload, headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=90) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+            text = data["candidates"][0]["content"]["parts"][0]["text"]
+            cleaned = re.sub(r"^```[a-zA-Z]*\n|```$", "", text.strip(), flags=re.MULTILINE).strip()
+            if len(cleaned) > 400:
+                new_code = cleaned
+                print(f"Success with {model_name}")
+                break
+    except Exception as e:
+        print(f"Failed {model_name}: {e}")
+        continue
 
-if len(new_code) > 400:
-    with open(target_file, "w", encoding="utf-8") as f:
-        f.write(new_code + "\n")
-    print(f"Successfully updated {target_file}")
-else:
-    raise ValueError("Generated code too short")
+if not new_code:
+    raise RuntimeError("All candidate models failed to generate valid code")
+
+with open(target_file, "w", encoding="utf-8") as f:
+    f.write(new_code + "\n")
+print(f"Successfully updated {target_file}")
