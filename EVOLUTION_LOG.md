@@ -5,3 +5,4 @@
 - Evolved `game.js` (engine_juice) via `models/gemini-3-flash-preview`
 - Evolved `game.js` (engine_juice) via `models/gemini-3-flash-preview`
 - Evolved `game.js` (engine_juice) via `models/gemini-3.1-flash-lite`
+- Evolved `game.js` (engine_juice) via `models/gemini-3.8-flash`
