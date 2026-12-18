@@ -108,9 +108,9 @@ if (!window.SWARM_CONTENT) {
     ],
     fields: [
       { id: "dandelion", name: "Dandelion Field", reqBees: 0, mult: 1, bg: "#3b873e", colors: ["#ffffff", "#f5cd30"] },
-      { id: "strawberry", name: "Strawberry Field (2.5x)", reqBees: 3, mult: 2.5, bg: "#2e6f40", colors: ["#ff4757", "#ffffff", "#ff6b81"] },
-      { id: "bamboo", name: "Blue Flower Field (6x)", reqBees: 6, mult: 6, bg: "#265c42", colors: ["#1e90ff", "#70a1ff", "#ffffff"] },
-      { id: "mountain", name: "Mountain Top (18x)", reqBees: 10, mult: 18, bg: "#34495e", colors: ["#ff4757", "#1e90ff", "#f5cd30"] }
+      { id: "strawberry", name: "Strawberry Field", reqBees: 3, mult: 2.5, bg: "#2e6f40", colors: ["#ff4757", "#ffffff", "#ff6b81"] },
+      { id: "bamboo", name: "Blue Flower Field", reqBees: 6, mult: 6, bg: "#265c42", colors: ["#1e90ff", "#70a1ff", "#ffffff"] },
+      { id: "mountain", name: "Mountain Top", reqBees: 10, mult: 18, bg: "#34495e", colors: ["#ff4757", "#1e90ff", "#f5cd30"] }
     ],
     beeTypes: [
       { id: "basic", name: "Basic Bee", rarity: "Common", color: "#f5cd30", stripe: "#111", gather: 3, speed: 3.4, token: "honey" },
@@ -148,15 +148,11 @@ const state = JSON.parse(rawSave || 'null') || {
   frenzy: 0
 };
 
-// Ensure robust bees structure
-if (!Array.isArray(state.bees) || state.bees.length === 0) {
-  state.bees = [{ typeId: 'basic', level: 1, gifted: false, bond: 0 }];
-}
 if (!state.quest) {
   state.quest = { bear: "Black Bear", title: "Pollen Foraging I", target: 200, progress: 0, reward: 150, tier: 1 };
 }
 
-// Active Entities & Systems
+// Active Entities
 const mouse = { x: W / 2, y: H / 2, down: false };
 let flowers = [];
 let tokens = [];
@@ -179,27 +175,28 @@ function getBeeDef(typeId) { return window.SWARM_CONTENT.beeTypes.find(b => b.id
 function initField() {
   flowers = [];
   const f = getField();
-  const cols = 18;
-  const rows = 11;
-  const cellSize = Math.min((W * 0.58) / cols, (H * 0.68) / rows);
+  const cols = 20;
+  const rows = 12;
+  const fieldW = W * 0.58;
+  const fieldH = H * 0.65;
+  const cellSize = Math.min(fieldW / cols, fieldH / rows);
   const startX = (W - cols * cellSize) / 2;
-  const startY = 120 + (H - 120 - rows * cellSize) / 2;
+  const startY = 120 + (fieldH - rows * cellSize) / 2;
 
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
       flowers.push({
         x: startX + c * cellSize + cellSize / 2,
         y: startY + r * cellSize + cellSize / 2,
-        size: cellSize * 0.42,
+        size: cellSize * 0.45,
         color: f.colors[Math.floor(Math.random() * f.colors.length)],
         growth: 1.0,
-        petalCount: 4 + Math.floor(Math.random() * 3)
+        petalCount: 5 + Math.floor(Math.random() * 2)
       });
     }
   }
 }
 
-// Synchronize physical bee entities with player swarm state
 function syncBees() {
   while (beeEntities.length < state.bees.length) {
     const idx = beeEntities.length;
@@ -210,927 +207,344 @@ function syncBees() {
       typeId: beeData.typeId,
       x: W / 2 + (Math.random() - 0.5) * 200,
       y: H / 2 + (Math.random() - 0.5) * 200,
-      vx: 0,
-      vy: 0,
-      targetX: W / 2,
-      targetY: H / 2,
-      angle: 0,
-      state: 'idle',
-      actionTimer: Math.random() * 60,
-      wingTimer: Math.random() * 10,
-      def: def
+      vx: 0, vy: 0, targetX: W / 2, targetY: H / 2,
+      angle: 0, state: 'idle', actionTimer: Math.random() * 60,
+      wingTimer: Math.random() * 10, beamTimer: 0, def: def
     });
   }
-  if (beeEntities.length > state.bees.length) {
-    beeEntities.length = state.bees.length;
-  }
+  if (beeEntities.length > state.bees.length) beeEntities.length = state.bees.length;
 }
 
-// Quest Progression
 function addQuestProgress(amount) {
   if (!state.quest) return;
   state.quest.progress = Math.min(state.quest.target, state.quest.progress + amount);
   if (state.quest.progress >= state.quest.target) {
     state.honey += state.quest.reward;
     playSfx('fanfare');
-    shake = 12;
-    popups.push({
-      x: W / 2,
-      y: 110,
-      text: `🎉 QUEST COMPLETE! +${state.quest.reward.toLocaleString()} Honey!`,
-      color: "#f5cd30",
-      life: 140,
-      size: 24
-    });
-    
-    // Auto-advance quest
+    shake = 15;
+    popups.push({ x: W / 2, y: 150, text: `🎉 QUEST COMPLETE! +${state.quest.reward} Honey`, color: "#f1c40f", life: 120, size: 24 });
     const nextTier = (state.quest.tier || 1) + 1;
     const bears = ["Black Bear", "Brown Bear", "Panda Bear", "Polar Bear"];
     const bear = bears[(nextTier - 1) % bears.length];
     state.quest = {
       bear: bear,
-      title: `${bear}'s Order #${nextTier}`,
-      target: Math.round(180 * Math.pow(1.5, nextTier)),
+      title: `${bear}'s Quest #${nextTier}`,
+      target: Math.round(200 * Math.pow(1.6, nextTier)),
       progress: 0,
-      reward: Math.round(150 * Math.pow(1.55, nextTier)),
+      reward: Math.round(180 * Math.pow(1.65, nextTier)),
       tier: nextTier
     };
   }
 }
 
-// Sprout Event System
-function spawnSprout(forcedTier) {
-  if (sprouts.length >= 2) return;
-  const tiers = [
-    { type: 'Green', hp: 800, maxHp: 800, color: '#2ecc71', reward: 30 },
-    { type: 'Gold', hp: 2500, maxHp: 2500, color: '#f1c40f', reward: 60 },
-    { type: 'Diamond', hp: 7000, maxHp: 7000, color: '#3498db', reward: 120 }
-  ];
-  const choice = forcedTier || (Math.random() < 0.65 ? tiers[0] : (Math.random() < 0.88 ? tiers[1] : tiers[2]));
-  const randFlower = flowers[Math.floor(Math.random() * flowers.length)] || { x: W / 2, y: H / 2 };
-
-  sprouts.push({
-    x: randFlower.x,
-    y: randFlower.y,
-    hp: choice.hp,
-    maxHp: choice.maxHp,
-    type: choice.type,
-    color: choice.color,
-    radius: 36,
-    wobble: 0
-  });
-
-  playSfx('sprout');
-  popups.push({
-    x: randFlower.x,
-    y: randFlower.y - 45,
-    text: `🌱 ${choice.type.toUpperCase()} SPROUT SPAWNED!`,
-    color: choice.color,
-    life: 100,
-    size: 20
-  });
-}
-
-// Field Boss System (King Beetle / Mondo Chick)
-function spawnBoss() {
-  if (boss) return;
-  const isMondo = Math.random() < 0.35;
-  const bossType = isMondo ? "Mondo Chick" : "King Beetle";
-  const bossColor = isMondo ? "#fffa65" : "#c0392b";
-  const hp = isMondo ? 12000 : 6000;
-
-  boss = {
-    name: bossType,
-    hp: hp,
-    maxHp: hp,
-    x: W / 2,
-    y: H / 2 - 40,
-    targetX: W / 2,
-    targetY: H / 2 - 40,
-    size: 55,
-    color: bossColor,
-    timer: 0,
-    jumpTimer: 0,
-    aliveTime: 0
-  };
-
-  playSfx('sting');
-  shake = 16;
-  popups.push({
-    x: W / 2,
-    y: 150,
-    text: `⚠️ DANGER: ${bossType.toUpperCase()} HAS INVADED!`,
-    color: "#ff4757",
-    life: 130,
-    size: 26
-  });
-}
-
-// Token Spawner
 function spawnToken(x, y, type, value = 1) {
   const angle = Math.random() * Math.PI * 2;
-  const speed = 2 + Math.random() * 4.5;
+  const speed = 2.5 + Math.random() * 3;
   tokens.push({
-    x: x,
-    y: y,
-    vx: Math.cos(angle) * speed,
-    vy: Math.sin(angle) * speed - 1.5,
-    type: type, // 'honey', 'bomb', 'haste', 'crit', 'treat'
-    value: value,
-    life: 380,
-    radius: 14
+    x: x, y: y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed - 1,
+    type: type, value: value, life: 400, radius: 15
   });
 }
 
-// Explosive Token Blast
 function triggerBomb(x, y) {
-  shake = 10;
+  shake = 12;
   playSfx('pop');
-  const tool = getTool();
-  const blastRadius = 140;
-
-  for (let i = 0; i < 24; i++) {
-    const angle = Math.random() * Math.PI * 2;
-    particles.push({
-      x: x,
-      y: y,
-      vx: Math.cos(angle) * (3 + Math.random() * 5),
-      vy: Math.sin(angle) * (3 + Math.random() * 5),
-      color: '#f39c12',
-      life: 30,
-      size: 4 + Math.random() * 4
-    });
-  }
-
+  const blastRadius = 130;
   let gathered = 0;
   flowers.forEach(fl => {
     if (Math.hypot(fl.x - x, fl.y - y) < blastRadius && fl.growth > 0.2) {
-      gathered += tool.power * 2.2 * fl.growth;
+      gathered += getTool().power * 2.5 * fl.growth;
       fl.growth = 0;
     }
   });
-
-  if (boss && Math.hypot(boss.x - x, boss.y - y) < blastRadius) {
-    const bombDmg = 350;
-    boss.hp -= bombDmg;
-    popups.push({ x: boss.x, y: boss.y - 20, text: `💥 -${bombDmg}`, color: '#e74c3c', life: 40, size: 22 });
-  }
-
-  const field = getField();
-  const total = gathered * field.mult;
-  const bag = getBag();
-  const before = state.pollen;
-  state.pollen = Math.min(bag.cap, state.pollen + total);
-  addQuestProgress(state.pollen - before);
-  popups.push({ x: x, y: y, text: `💣 BOMB! +${Math.round(total)} Pollen`, color: '#f39c12', life: 60, size: 20 });
+  const total = gathered * getField().mult;
+  state.pollen = Math.min(getBag().cap, state.pollen + total);
+  addQuestProgress(total);
+  popups.push({ x: x, y: y, text: `💥 BOMB! +${Math.round(total)}`, color: '#e67e22', life: 60, size: 22 });
 }
 
-// Dig Action at Coordinates
+function spawnBoss() {
+  if (boss) return;
+  const isMondo = Math.random() < 0.3;
+  const name = isMondo ? "Mondo Chick" : "King Beetle";
+  const hp = isMondo ? 15000 : 8000;
+  boss = { name, hp, maxHp: hp, x: W / 2, y: H / 2, targetX: W / 2, targetY: H / 2, size: 60, color: isMondo ? '#fffa65' : '#c0392b', timer: 0 };
+  playSfx('sting');
+}
+
 function digAt(x, y) {
   const tool = getTool();
-  const bag = getBag();
-  const field = getField();
   const now = Date.now();
-  if (now - lastDigTime < tool.cooldown * 0.75) return;
+  if (now - lastDigTime < tool.cooldown * 0.8) return;
   lastDigTime = now;
-
   initAudio();
   playSfx('dig');
-
-  // Combo system
   state.combo++;
-  comboTimer = 90;
-  const comboMult = 1 + Math.min(2.0, state.combo * 0.02);
-
-  // Dig Particle FX
-  for (let i = 0; i < 6; i++) {
-    particles.push({
-      x: x + (Math.random() - 0.5) * 20,
-      y: y + (Math.random() - 0.5) * 20,
-      vx: (Math.random() - 0.5) * 4,
-      vy: (Math.random() - 0.5) * 4 - 2,
-      color: tool.color,
-      life: 20,
-      size: 3 + Math.random() * 3
-    });
-  }
-
-  let dugTotal = 0;
+  comboTimer = 100;
+  let dug = 0;
   flowers.forEach(fl => {
-    const dist = Math.hypot(fl.x - x, fl.y - y);
-    if (dist < tool.radius) {
-      if (fl.growth > 0.15) {
-        const yieldAmt = tool.power * field.mult * comboMult * fl.growth;
-        dugTotal += yieldAmt;
-        fl.growth = 0;
-
-        if (Math.random() < 0.08) {
-          spawnToken(fl.x, fl.y, 'honey', 15 * field.mult);
-        } else if (Math.random() < 0.03) {
-          spawnToken(fl.x, fl.y, 'bomb', 1);
-        }
-      }
+    if (Math.hypot(fl.x - x, fl.y - y) < tool.radius && fl.growth > 0.2) {
+      const yieldAmt = tool.power * getField().mult * (1 + Math.min(2, state.combo * 0.02)) * fl.growth;
+      dug += yieldAmt;
+      fl.growth = 0;
+      if (Math.random() < 0.05) spawnToken(fl.x, fl.y, 'honey', 10);
     }
   });
-
-  if (dugTotal > 0) {
-    const space = bag.cap - state.pollen;
-    const added = Math.min(space, dugTotal);
+  if (dug > 0) {
+    const space = getBag().cap - state.pollen;
+    const added = Math.min(space, dug);
     state.pollen += added;
     addQuestProgress(added);
-
-    popups.push({
-      x: x + (Math.random() - 0.5) * 20,
-      y: y - 15,
-      text: `+${Math.round(added)}`,
-      color: space <= 0 ? '#ff4757' : '#ffffff',
-      life: 45,
-      size: 16
-    });
-
-    if (state.pollen >= bag.cap && space > 0) {
-      popups.push({ x: W / 2, y: H / 2, text: "🎒 BACKPACK FULL! Convert at Hive!", color: "#e74c3c", life: 80, size: 24 });
-    }
-  }
-
-  // Sprout Interaction
-  sprouts.forEach((sp, idx) => {
-    if (Math.hypot(sp.x - x, sp.y - y) < sp.radius + tool.radius * 0.6) {
-      const dmg = tool.power * 4 * comboMult;
-      sp.hp -= dmg;
-      sp.wobble = 8;
-      playSfx('pop');
-      popups.push({ x: sp.x, y: sp.y - 20, text: `-${Math.round(dmg)}`, color: sp.color, life: 35, size: 18 });
-
-      if (sp.hp <= 0) {
-        // Sprout Pops! Massive shower of tokens!
-        playSfx('fanfare');
-        shake = 14;
-        const count = 18 + Math.floor(Math.random() * 14);
-        for (let k = 0; k < count; k++) {
-          const tType = Math.random() < 0.7 ? 'honey' : (Math.random() < 0.85 ? 'treat' : 'bomb');
-          spawnToken(sp.x, sp.y, tType, 25 * field.mult);
-        }
-        popups.push({ x: sp.x, y: sp.y - 40, text: `🌟 SPROUT POPPED!`, color: '#f1c40f', life: 100, size: 26 });
-        sprouts.splice(idx, 1);
-      }
-    }
-  });
-
-  // Boss Hit
-  if (boss && Math.hypot(boss.x - x, boss.y - y) < boss.size + tool.radius * 0.7) {
-    const isCrit = Math.random() < 0.2;
-    const hitDmg = tool.power * (isCrit ? 6 : 2.5) * comboMult;
-    boss.hp -= hitDmg;
-    shake = Math.min(15, shake + 4);
-    playSfx('sting');
-
-    popups.push({
-      x: boss.x + (Math.random() - 0.5) * 40,
-      y: boss.y - 30,
-      text: `${isCrit ? '💥 CRIT! ' : ''}-${Math.round(hitDmg)}`,
-      color: isCrit ? '#f39c12' : '#ff4757',
-      life: 45,
-      size: isCrit ? 22 : 18
-    });
-
-    if (boss.hp <= 0) {
-      shake = 22;
-      playSfx('fanfare');
-      const reward = 4500 * field.mult;
-      state.honey += reward;
-      for (let i = 0; i < 28; i++) {
-        spawnToken(boss.x, boss.y, Math.random() < 0.6 ? 'honey' : 'treat', 50);
-      }
-      popups.push({
-        x: boss.x,
-        y: boss.y - 50,
-        text: `👑 BOSS SLAIN! +${reward.toLocaleString()} HONEY!`,
-        color: '#f1c40f',
-        life: 140,
-        size: 28
-      });
-      boss = null;
-    }
+    popups.push({ x, y: y - 20, text: `+${Math.round(added)}`, color: space <= 0 ? '#ff4757' : '#ffffff', life: 40, size: 16 });
   }
 }
 
-// Instant Hive Conversion
-function convertHive() {
-  if (state.pollen <= 0) return;
-  initAudio();
-  playSfx('fanfare');
-  const converted = Math.round(state.pollen * 1.25);
-  state.honey += converted;
-  state.pollen = 0;
-  shake = 6;
-  popups.push({
-    x: W / 2,
-    y: H / 2,
-    text: `🍯 +${converted.toLocaleString()} HONEY MADE!`,
-    color: '#f5cd30',
-    life: 90,
-    size: 26
-  });
-}
-
-// Buy Egg / RJ Helpers
 function buyEgg() {
   if (state.honey >= state.eggCost) {
     state.honey -= state.eggCost;
-    state.eggCost = Math.round(state.eggCost * 1.55);
+    state.eggCost = Math.round(state.eggCost * 1.5);
     const types = window.SWARM_CONTENT.beeTypes;
-    const roll = Math.random();
+    const r = Math.random();
     let picked = types[0];
-    if (roll > 0.94) picked = types.find(t => t.id === 'tabby') || types[0];
-    else if (roll > 0.80) picked = types.find(t => t.id === 'crimson') || types[0];
-    else if (roll > 0.50) picked = types.find(t => t.id === 'hasty') || types[0];
-    else if (roll > 0.30) picked = types.find(t => t.id === 'bomber') || types[0];
-
-    const isGifted = Math.random() < 0.08;
-    state.bees.push({
-      typeId: picked.id,
-      level: 1,
-      gifted: isGifted,
-      bond: 0
-    });
-    playSfx('fanfare');
-    shake = 10;
-    popups.push({
-      x: W / 2,
-      y: H / 2 - 80,
-      text: `🐣 HATCHED ${isGifted ? '⭐ GIFTED ' : ''}${picked.name.toUpperCase()}!`,
-      color: isGifted ? '#f1c40f' : picked.color,
-      life: 120,
-      size: 24
-    });
+    if (r > 0.95) picked = types[4]; else if (r > 0.85) picked = types[3]; else if (r > 0.6) picked = types[1];
+    state.bees.push({ typeId: picked.id, level: 1, gifted: Math.random() < 0.05, bond: 0 });
     syncBees();
+    playSfx('fanfare');
   }
 }
 
-// Input Handlers
-window.addEventListener('pointerdown', (e) => {
+function convert() {
+  if (state.pollen <= 0) return;
   initAudio();
-  mouse.x = e.clientX;
-  mouse.y = e.clientY;
-  mouse.down = true;
+  const conv = Math.round(state.pollen * 1.2);
+  state.honey += conv;
+  state.pollen = 0;
+  playSfx('fanfare');
+  popups.push({ x: W / 2, y: H / 2, text: `🍯 MADE ${conv} HONEY!`, color: '#f1c40f', life: 90, size: 28 });
+}
 
-  // Check UI Conversion button click
-  const convBtnRect = { x: W / 2 - 90, y: H - 75, w: 180, h: 48 };
-  if (mouse.x >= convBtnRect.x && mouse.x <= convBtnRect.x + convBtnRect.w &&
-      mouse.y >= convBtnRect.y && mouse.y <= convBtnRect.y + convBtnRect.h) {
-    convertHive();
-    return;
+window.addEventListener('pointerdown', (e) => {
+  mouse.x = e.clientX; mouse.y = e.clientY; mouse.down = true;
+  // UI Buttons
+  if (mouse.y > H - 80) {
+    if (mouse.x > W / 2 - 80 && mouse.x < W / 2 + 80) convert();
+    if (mouse.x < 200) buyEgg();
   }
-
-  // Egg Hatch button click
-  const hatchBtnRect = { x: 30, y: H - 75, w: 160, h: 48 };
-  if (mouse.x >= hatchBtnRect.x && mouse.x <= hatchBtnRect.x + hatchBtnRect.w &&
-      mouse.y >= hatchBtnRect.y && mouse.y <= hatchBtnRect.y + hatchBtnRect.h) {
-    buyEgg();
-    return;
-  }
-
-  // Sprout summon button click
-  const sproutBtnRect = { x: W - 190, y: H - 75, w: 160, h: 48 };
-  if (mouse.x >= sproutBtnRect.x && mouse.x <= sproutBtnRect.x + sproutBtnRect.w &&
-      mouse.y >= sproutBtnRect.y && mouse.y <= sproutBtnRect.y + sproutBtnRect.h) {
-    if (state.honey >= 100) {
-      state.honey -= 100;
-      spawnSprout();
-    } else {
-      popups.push({ x: W - 110, y: H - 90, text: "Need 100 Honey!", color: "#ff4757", life: 40, size: 16 });
-    }
-    return;
-  }
-
   digAt(mouse.x, mouse.y);
 });
+window.addEventListener('pointermove', (e) => { mouse.x = e.clientX; mouse.y = e.clientY; if (mouse.down) digAt(mouse.x, mouse.y); });
+window.addEventListener('pointerup', () => mouse.down = false);
 
-window.addEventListener('pointermove', (e) => {
-  mouse.x = e.clientX;
-  mouse.y = e.clientY;
-  if (mouse.down) digAt(mouse.x, mouse.y);
-});
-
-window.addEventListener('pointerup', () => { mouse.down = false; });
-
-// Main Simulation Tick
 function update() {
   globalTick++;
   syncBees();
+  if (comboTimer > 0) { comboTimer--; if (comboTimer === 0) state.combo = 0; }
+  if (shake > 0) shake *= 0.9;
+  flowers.forEach(f => { if (f.growth < 1) f.growth += 0.003; });
+  if (!boss && Math.random() < 0.0004) spawnBoss();
 
-  // Combo decay
-  if (comboTimer > 0) {
-    comboTimer--;
-    if (comboTimer === 0) state.combo = 0;
-  }
-
-  if (shake > 0) shake *= 0.88;
-  if (shake < 0.2) shake = 0;
-
-  // Flowers regeneration
-  flowers.forEach(f => {
-    if (f.growth < 1) f.growth = Math.min(1, f.growth + 0.0035);
-  });
-
-  // Random Sprout Spawn
-  if (sprouts.length === 0 && Math.random() < 0.0006) {
-    spawnSprout();
-  }
-
-  // Random Boss Spawn
-  if (!boss && Math.random() < 0.0003) {
-    spawnBoss();
-  }
-
-  // Boss AI
   if (boss) {
-    boss.aliveTime++;
-    boss.jumpTimer += 0.06;
-    boss.x += (Math.sin(boss.jumpTimer * 0.6) * 1.8);
-    boss.y += (Math.cos(boss.jumpTimer * 0.4) * 0.8);
-    // Keep in flower field
-    boss.x = Math.max(W * 0.25, Math.min(W * 0.75, boss.x));
-    boss.y = Math.max(160, Math.min(H - 160, boss.y));
+    boss.timer += 0.05;
+    boss.x = W / 2 + Math.sin(boss.timer) * (W * 0.2);
+    boss.y = H / 2 + Math.cos(boss.timer * 0.7) * (H * 0.1);
+    if (globalTick % 120 === 0) {
+      flowers.forEach(f => { if (Math.hypot(f.x - boss.x, f.y - boss.y) < 100) f.growth = 0; });
+    }
+  }
 
-    // Boss stomp damage/spits
-    if (boss.aliveTime % 140 === 0) {
-      shake = 8;
-      playSfx('sting');
-      // Ruin nearby flowers
+  beeEntities.forEach(bee => {
+    const data = state.bees[bee.dataIndex];
+    bee.wingTimer += 0.5;
+    if (bee.beamTimer > 0) {
+      bee.beamTimer--;
       flowers.forEach(f => {
-        if (Math.hypot(f.x - boss.x, f.y - boss.y) < 90) f.growth = 0;
+        if (Math.hypot(f.x - bee.x, f.y - (bee.y + 40)) < 40 && f.growth > 0.1) {
+          const bYield = bee.def.gather * 2 * getField().mult;
+          state.pollen = Math.min(getBag().cap, state.pollen + bYield);
+          f.growth = 0;
+        }
       });
     }
-  }
 
-  // Sprout AI & Wobble
-  sprouts.forEach(sp => {
-    if (sp.wobble > 0) sp.wobble *= 0.85;
-  });
-
-  // Bees Simulation (Combat, Pollinating, and Token dropping)
-  beeEntities.forEach((bee, i) => {
-    const beeData = state.bees[bee.dataIndex] || { level: 1, gifted: false };
-    const def = bee.def;
-    bee.wingTimer += 0.45;
-    bee.actionTimer--;
-
-    // Choose target: Boss first, then Sprout, then flowers
-    if (bee.actionTimer <= 0) {
-      bee.actionTimer = 50 + Math.random() * 60;
-      if (boss && Math.random() < 0.7) {
-        bee.targetX = boss.x + (Math.random() - 0.5) * 80;
-        bee.targetY = boss.y + (Math.random() - 0.5) * 80;
-        bee.state = 'attack';
-      } else if (sprouts.length > 0 && Math.random() < 0.6) {
-        const targetSprout = sprouts[0];
-        bee.targetX = targetSprout.x + (Math.random() - 0.5) * 50;
-        bee.targetY = targetSprout.y + (Math.random() - 0.5) * 50;
-        bee.state = 'sprout';
-      } else {
-        const randFlower = flowers[Math.floor(Math.random() * flowers.length)];
-        if (randFlower) {
-          bee.targetX = randFlower.x;
-          bee.targetY = randFlower.y;
-          bee.state = 'gather';
-        }
-      }
+    if (bee.actionTimer-- <= 0) {
+      bee.actionTimer = 60 + Math.random() * 100;
+      if (boss && Math.random() < 0.6) { bee.targetX = boss.x; bee.targetY = boss.y; bee.state = 'attack'; }
+      else { const f = flowers[Math.floor(Math.random() * flowers.length)]; bee.targetX = f.x; bee.targetY = f.y; bee.state = 'gather'; }
+      if (data.gifted && Math.random() < 0.1) bee.beamTimer = 60;
     }
-
-    // Move toward target
-    const dx = bee.targetX - bee.x;
-    const dy = bee.targetY - bee.y;
-    const dist = Math.hypot(dx, dy);
-    const speed = def.speed * (1 + beeData.level * 0.05);
-
-    if (dist > 10) {
-      bee.vx += (dx / dist) * 0.35;
-      bee.vy += (dy / dist) * 0.35;
-    }
-    bee.vx *= 0.88;
-    bee.vy *= 0.88;
-    bee.x += bee.vx * speed * 0.45;
-    bee.y += bee.vy * speed * 0.45;
+    const dx = bee.targetX - bee.x, dy = bee.targetY - bee.y, dist = Math.hypot(dx, dy);
+    if (dist > 5) { bee.vx += (dx / dist) * 0.4; bee.vy += (dy / dist) * 0.4; }
+    bee.vx *= 0.92; bee.vy *= 0.92;
+    bee.x += bee.vx * bee.def.speed * 0.5; bee.y += bee.vy * bee.def.speed * 0.5;
     bee.angle = Math.atan2(bee.vy, bee.vx);
 
-    // Bee Interaction upon arriving
-    if (dist < 28) {
+    if (dist < 30) {
       if (bee.state === 'attack' && boss) {
-        const stingDmg = def.gather * (beeData.gifted ? 2.8 : 1.5) * beeData.level;
-        boss.hp -= stingDmg;
+        const dmg = bee.def.gather * (data.gifted ? 4 : 2);
+        boss.hp -= dmg;
         playSfx('sting');
-        popups.push({ x: bee.x, y: bee.y - 12, text: `-${Math.round(stingDmg)}`, color: '#e74c3c', life: 25, size: 14 });
-        bee.targetX = bee.x + (Math.random() - 0.5) * 120;
-        bee.targetY = bee.y + (Math.random() - 0.5) * 120;
-        bee.state = 'idle';
-
-        if (boss.hp <= 0) {
-          state.honey += 4500 * getField().mult;
-          boss = null;
+        if (boss.hp <= 0) { 
+          state.honey += 5000; boss = null; playSfx('fanfare'); 
+          for(let i=0; i<15; i++) spawnToken(W/2, H/2, 'honey', 20);
         }
-      } else if (bee.state === 'sprout' && sprouts.length > 0) {
-        sprouts[0].hp -= def.gather * 2;
-        sprouts[0].wobble = 5;
-        bee.state = 'idle';
       } else if (bee.state === 'gather') {
-        const bag = getBag();
-        const gatherAmt = def.gather * (beeData.gifted ? 2 : 1) * getField().mult;
-        const add = Math.min(bag.cap - state.pollen, gatherAmt);
-        state.pollen += add;
-        addQuestProgress(add);
-
-        // Chance to spawn special ability token
-        if (Math.random() < 0.12) {
-          spawnToken(bee.x, bee.y, def.token || 'honey', 12);
-        }
-        bee.state = 'idle';
+        const g = bee.def.gather * getField().mult * (data.gifted ? 2 : 1);
+        state.pollen = Math.min(getBag().cap, state.pollen + g);
+        addQuestProgress(g);
+        if (Math.random() < 0.05) spawnToken(bee.x, bee.y, bee.def.token, 5);
       }
     }
   });
 
-  // Token Simulation & Magnetism to Cursor
   for (let i = tokens.length - 1; i >= 0; i--) {
-    const tk = tokens[i];
-    tk.life--;
-    tk.x += tk.vx;
-    tk.y += tk.vy;
-    tk.vx *= 0.94;
-    tk.vy *= 0.94;
-
-    // Magnetism toward player cursor
-    const distMouse = Math.hypot(mouse.x - tk.x, mouse.y - tk.y);
-    if (distMouse < 180) {
-      const pull = (180 - distMouse) / 180 * 7;
-      tk.vx += ((mouse.x - tk.x) / distMouse) * pull;
-      tk.vy += ((mouse.y - tk.y) / distMouse) * pull;
-    }
-
-    if (distMouse < 28 || tk.life <= 0) {
-      if (distMouse < 28) {
+    const t = tokens[i]; t.life--; t.x += t.vx; t.y += t.vy; t.vx *= 0.95; t.vy *= 0.95;
+    const dm = Math.hypot(mouse.x - t.x, mouse.y - t.y);
+    if (dm < 150) { t.vx += (mouse.x - t.x) * 0.08; t.vy += (mouse.y - t.y) * 0.08; }
+    if (dm < 30 || t.life <= 0) {
+      if (dm < 30) {
         playSfx('token');
-        if (tk.type === 'honey') {
-          const hVal = Math.round(tk.value * 25);
-          state.honey += hVal;
-          popups.push({ x: tk.x, y: tk.y - 12, text: `🍯 +${hVal}`, color: '#f5cd30', life: 30, size: 16 });
-        } else if (tk.type === 'bomb') {
-          triggerBomb(tk.x, tk.y);
-        } else if (tk.type === 'treat') {
-          // Level up a random bee
-          const b = state.bees[Math.floor(Math.random() * state.bees.length)];
-          if (b) {
-            b.bond = (b.bond || 0) + 1;
-            if (b.bond >= b.level * 3) {
-              b.level++;
-              b.bond = 0;
-              playSfx('fanfare');
-              popups.push({ x: tk.x, y: tk.y - 20, text: `⭐ BEE LEVEL ${b.level}!`, color: '#3498db', life: 60, size: 20 });
-            }
-          }
-        }
+        if (t.type === 'honey') state.honey += t.value * 20;
+        if (t.type === 'bomb') triggerBomb(t.x, t.y);
       }
       tokens.splice(i, 1);
     }
   }
 
-  // Particles update
-  for (let i = particles.length - 1; i >= 0; i--) {
-    const p = particles[i];
-    p.life--;
-    p.x += p.vx;
-    p.y += p.vy;
-    p.size *= 0.95;
-    if (p.life <= 0) particles.splice(i, 1);
-  }
-
-  // Floating Popups update
-  for (let i = popups.length - 1; i >= 0; i--) {
-    const p = popups[i];
-    p.life--;
-    p.y -= 0.85;
-    if (p.life <= 0) popups.splice(i, 1);
-  }
-
-  // Auto-Save periodically
-  if (globalTick % 240 === 0) {
-    try {
-      localStorage.setItem('bss2d_save', JSON.stringify(state));
-    } catch (e) {}
-  }
-
-  // Safe DOM text updates
-  const uiHoney = document.getElementById('ui-honey');
-  if (uiHoney) uiHoney.innerText = Math.floor(state.honey).toLocaleString();
-  const uiPollen = document.getElementById('ui-pollen');
-  if (uiPollen) uiPollen.innerText = `${Math.floor(state.pollen).toLocaleString()} / ${getBag().cap.toLocaleString()}`;
+  popups.forEach((p, i) => { p.life--; p.y -= 1; if (p.life <= 0) popups.splice(i, 1); });
+  if (globalTick % 300 === 0) localStorage.setItem('bss2d_save', JSON.stringify(state));
 }
 
-// Render Engine
 function draw() {
   ctx.clearRect(0, 0, W, H);
   ctx.save();
+  if (shake > 0) ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
 
-  // Screen shake
-  if (shake > 0) {
-    ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
-  }
+  // Layout Sidebars
+  ctx.fillStyle = '#1e272e';
+  ctx.fillRect(0, 0, W * 0.18, H); // Left Panel
+  ctx.fillRect(W * 0.82, 0, W * 0.18, H); // Right Panel
 
-  // Field Arena Background Plate
-  const fieldDef = getField();
-  ctx.fillStyle = fieldDef.bg || '#2e6f40';
-  ctx.fillRect(W * 0.18, 110, W * 0.64, H - 200);
-  ctx.strokeStyle = '#1e3723';
-  ctx.lineWidth = 6;
-  ctx.strokeRect(W * 0.18, 110, W * 0.64, H - 200);
+  // Field Arena
+  ctx.fillStyle = getField().bg;
+  ctx.fillRect(W * 0.18, 100, W * 0.64, H - 200);
 
-  // Field Grass / Flowers
+  // Flowers
   flowers.forEach(f => {
-    ctx.save();
-    ctx.translate(f.x, f.y);
-    const s = f.size * (0.4 + f.growth * 0.6);
-
-    // Flower Stem / Shadow
-    ctx.fillStyle = 'rgba(0,0,0,0.15)';
-    ctx.beginPath();
-    ctx.arc(0, 3, s * 0.9, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Petals
+    ctx.globalAlpha = 0.4 + f.growth * 0.6;
     ctx.fillStyle = f.color;
-    ctx.globalAlpha = 0.35 + f.growth * 0.65;
     for (let i = 0; i < f.petalCount; i++) {
       const ang = (i * Math.PI * 2) / f.petalCount;
       ctx.beginPath();
-      ctx.arc(Math.cos(ang) * (s * 0.5), Math.sin(ang) * (s * 0.5), s * 0.45, 0, Math.PI * 2);
+      ctx.arc(f.x + Math.cos(ang) * (f.size * 0.5), f.y + Math.sin(ang) * (f.size * 0.5), f.size * 0.4, 0, Math.PI * 2);
       ctx.fill();
     }
-
-    // Flower Center
     ctx.fillStyle = '#f39c12';
     ctx.beginPath();
-    ctx.arc(0, 0, s * 0.32, 0, Math.PI * 2);
+    ctx.arc(f.x, f.y, f.size * 0.3, 0, Math.PI * 2);
     ctx.fill();
-    ctx.restore();
   });
 
-  // Sprouts Rendering
-  sprouts.forEach(sp => {
-    ctx.save();
-    ctx.translate(sp.x + (Math.random() - 0.5) * sp.wobble, sp.y);
-
-    // Sprout Seed Body
-    ctx.fillStyle = sp.color;
-    ctx.beginPath();
-    ctx.ellipse(0, 0, sp.radius * 0.8, sp.radius * 0.6, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = '#fff';
-    ctx.stroke();
-
-    // Sprout Leaves
-    ctx.fillStyle = '#2ecc71';
-    ctx.beginPath();
-    ctx.ellipse(-10, -sp.radius * 0.7, 8, 16, -0.4, 0, Math.PI * 2);
-    ctx.ellipse(10, -sp.radius * 0.7, 8, 16, 0.4, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Health Bar
-    const bw = 70;
-    const bh = 9;
-    ctx.fillStyle = 'rgba(0,0,0,0.7)';
-    ctx.fillRect(-bw / 2, -sp.radius - 20, bw, bh);
-    ctx.fillStyle = sp.color;
-    ctx.fillRect(-bw / 2 + 1, -sp.radius - 19, (bw - 2) * (sp.hp / sp.maxHp), bh - 2);
-
-    // Label
-    ctx.fillStyle = '#fff';
-    ctx.font = 'bold 11px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText(`${sp.type} Sprout`, 0, -sp.radius - 24);
-    ctx.restore();
-  });
-
-  // Boss Rendering
+  // Boss
   if (boss) {
-    ctx.save();
-    ctx.translate(boss.x, boss.y);
-
-    // Boss Shadow
-    ctx.fillStyle = 'rgba(0,0,0,0.3)';
-    ctx.beginPath();
-    ctx.ellipse(0, boss.size * 0.7, boss.size, boss.size * 0.4, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Boss Body
     ctx.fillStyle = boss.color;
     ctx.beginPath();
-    ctx.roundRect(-boss.size / 2, -boss.size / 2, boss.size, boss.size, 16);
+    ctx.roundRect(boss.x - boss.size / 2, boss.y - boss.size / 2, boss.size, boss.size, 12);
     ctx.fill();
-    ctx.lineWidth = 4;
-    ctx.strokeStyle = '#2c3e50';
-    ctx.stroke();
-
-    // Eyes
-    ctx.fillStyle = '#fff';
-    ctx.fillRect(-boss.size * 0.35, -boss.size * 0.25, 12, 12);
-    ctx.fillRect(boss.size * 0.12, -boss.size * 0.25, 12, 12);
-    ctx.fillStyle = '#e74c3c';
-    ctx.fillRect(-boss.size * 0.25, -boss.size * 0.20, 6, 6);
-    ctx.fillRect(boss.size * 0.22, -boss.size * 0.20, 6, 6);
-
-    // Boss HP Bar
-    const hpWidth = 140;
-    const hpHeight = 14;
-    ctx.fillStyle = 'rgba(0,0,0,0.85)';
-    ctx.fillRect(-hpWidth / 2, -boss.size - 28, hpWidth, hpHeight);
-    const pct = Math.max(0, boss.hp / boss.maxHp);
-    ctx.fillStyle = '#e74c3c';
-    ctx.fillRect(-hpWidth / 2 + 2, -boss.size - 26, (hpWidth - 4) * pct, hpHeight - 4);
-
-    ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 12px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText(`👑 ${boss.name}: ${Math.ceil(boss.hp)}/${boss.maxHp}`, 0, -boss.size - 33);
-    ctx.restore();
+    ctx.fillStyle = '#000';
+    ctx.fillRect(boss.x - 15, boss.y - 10, 8, 8);
+    ctx.fillRect(boss.x + 7, boss.y - 10, 8, 8);
+    // HP Bar
+    ctx.fillStyle = '#2c3e50'; ctx.fillRect(boss.x - 40, boss.y - boss.size, 80, 10);
+    ctx.fillStyle = '#e74c3c'; ctx.fillRect(boss.x - 40, boss.y - boss.size, 80 * (boss.hp / boss.maxHp), 10);
   }
 
-  // Tokens Rendering
-  tokens.forEach(tk => {
-    ctx.save();
-    ctx.translate(tk.x, tk.y);
-
-    // Glow Aura
-    ctx.fillStyle = tk.type === 'honey' ? '#f1c40f' : (tk.type === 'bomb' ? '#e74c3c' : '#3498db');
-    ctx.beginPath();
-    ctx.arc(0, 0, tk.radius, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.lineWidth = 2.5;
-    ctx.strokeStyle = '#fff';
-    ctx.stroke();
-
-    // Token Icon
-    ctx.fillStyle = '#fff';
-    ctx.font = 'bold 12px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(tk.type === 'honey' ? '🍯' : (tk.type === 'bomb' ? '💣' : '⭐'), 0, 0);
-    ctx.restore();
+  // Tokens
+  tokens.forEach(t => {
+    ctx.fillStyle = t.type === 'honey' ? '#f1c40f' : '#e67e22';
+    ctx.beginPath(); ctx.arc(t.x, t.y, t.radius, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.font = '12px Arial'; ctx.textAlign = 'center';
+    ctx.fillText(t.type === 'honey' ? '🍯' : '💣', t.x, t.y + 5);
   });
 
-  // Bees Rendering (Roblox 2017 Blocky Style)
+  // Bees
   beeEntities.forEach(bee => {
-    const beeData = state.bees[bee.dataIndex] || { level: 1, gifted: false };
-    const def = bee.def;
-
+    const data = state.bees[bee.dataIndex];
     ctx.save();
     ctx.translate(bee.x, bee.y);
-
-    // Gifted Aura Sparkle
-    if (beeData.gifted) {
-      ctx.strokeStyle = '#f1c40f';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.arc(0, 0, 24 + Math.sin(globalTick * 0.1) * 3, 0, Math.PI * 2);
-      ctx.stroke();
+    if (Math.cos(bee.angle) < 0) ctx.scale(-1, 1);
+    // Gifted Aura
+    if (data.gifted) {
+      ctx.strokeStyle = '#f1c40f'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(0, 0, 25, 0, Math.PI * 2); ctx.stroke();
     }
-
-    // Facing direction
-    const faceLeft = Math.cos(bee.angle) < 0;
-    if (faceLeft) ctx.scale(-1, 1);
-
     // Wings
-    const wingFlap = Math.sin(bee.wingTimer) * 0.45;
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.75)';
-    ctx.beginPath();
-    ctx.ellipse(-4, -14, 6, 12 + wingFlap * 4, -0.4, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Body (Striped Cuboid)
-    ctx.fillStyle = def.color || '#f5cd30';
-    ctx.fillRect(-14, -10, 28, 20);
-
-    // Stripe
-    ctx.fillStyle = def.stripe || '#111';
-    ctx.fillRect(-4, -10, 8, 20);
-
-    // Face / Eye
-    ctx.fillStyle = '#000';
-    ctx.fillRect(6, -6, 4, 5);
-
-    // Level Tag
-    ctx.restore();
-    ctx.fillStyle = '#fff';
-    ctx.font = 'bold 10px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText(`Lv.${beeData.level}`, bee.x, bee.y - 18);
-  });
-
-  // Particles Rendering
-  particles.forEach(p => {
-    ctx.fillStyle = p.color;
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, Math.max(1, p.size), 0, Math.PI * 2);
-    ctx.fill();
-  });
-
-  // Floating Popups
-  popups.forEach(p => {
-    ctx.save();
-    ctx.globalAlpha = Math.min(1, p.life / 25);
-    ctx.fillStyle = p.color;
-    ctx.font = `bold ${p.size || 18}px sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.shadowColor = 'black';
-    ctx.shadowBlur = 4;
-    ctx.fillText(p.text, p.x, p.y);
-    ctx.restore();
-  });
-
-  // Cursor Tool Circle
-  const tool = getTool();
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.arc(mouse.x, mouse.y, tool.radius, 0, Math.PI * 2);
-  ctx.stroke();
-
-  // Roblox 2017 Top Quest Banner & HUD
-  ctx.fillStyle = 'rgba(20, 25, 35, 0.88)';
-  ctx.fillRect(W * 0.25, 12, W * 0.5, 78);
-  ctx.strokeStyle = '#f1c40f';
-  ctx.lineWidth = 2.5;
-  ctx.strokeRect(W * 0.25, 12, W * 0.5, 78);
-
-  // Quest Info
-  if (state.quest) {
-    ctx.fillStyle = '#f1c40f';
-    ctx.font = 'bold 14px sans-serif';
-    ctx.textAlign = 'left';
-    ctx.fillText(`🐻 ${state.quest.bear}: ${state.quest.title}`, W * 0.25 + 16, 34);
-
-    // Quest Bar
-    const qbW = W * 0.5 - 32;
-    const qPct = Math.min(1, state.quest.progress / state.quest.target);
-    ctx.fillStyle = '#2c3e50';
-    ctx.fillRect(W * 0.25 + 16, 44, qbW, 14);
-    ctx.fillStyle = '#2ecc71';
-    ctx.fillRect(W * 0.25 + 16, 44, qbW * qPct, 14);
-
-    ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 11px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText(`${Math.round(state.quest.progress)} / ${state.quest.target} Pollen (Reward: ${state.quest.reward} Honey)`, W * 0.5, 56);
-
-    // Combo Indicator
-    if (state.combo > 2) {
-      ctx.fillStyle = '#e67e22';
-      ctx.font = 'bold 12px sans-serif';
-      ctx.textAlign = 'right';
-      ctx.fillText(`🔥 COMBO x${state.combo} (+${Math.round(state.combo * 2)}%)`, W * 0.75 - 16, 34);
+    ctx.fillStyle = 'rgba(255,255,255,0.7)';
+    const w = Math.sin(bee.wingTimer) * 5;
+    ctx.beginPath(); ctx.ellipse(-5, -12, 5, 10 + w, -0.3, 0, Math.PI * 2); ctx.fill();
+    // Body
+    ctx.fillStyle = bee.def.color; ctx.fillRect(-15, -10, 30, 20);
+    ctx.fillStyle = bee.def.stripe; ctx.fillRect(-2, -10, 6, 20);
+    ctx.fillStyle = '#000'; ctx.fillRect(8, -5, 4, 4);
+    // Ability Beam
+    if (bee.beamTimer > 0) {
+      ctx.fillStyle = 'rgba(255, 255, 0, 0.4)';
+      ctx.fillRect(-20, 10, 40, 60);
     }
-  }
+    ctx.restore();
+  });
 
-  // Interactive Bottom Control Buttons
-  // Convert Hive Button
-  const convBtnRect = { x: W / 2 - 90, y: H - 75, w: 180, h: 48 };
-  ctx.fillStyle = state.pollen > 0 ? '#f39c12' : '#7f8c8d';
-  ctx.fillRect(convBtnRect.x, convBtnRect.y, convBtnRect.w, convBtnRect.h);
-  ctx.strokeStyle = '#fff';
-  ctx.lineWidth = 2;
-  ctx.strokeRect(convBtnRect.x, convBtnRect.y, convBtnRect.w, convBtnRect.h);
-  ctx.fillStyle = '#fff';
-  ctx.font = 'bold 16px sans-serif';
-  ctx.textAlign = 'center';
-  ctx.fillText('🍯 MAKE HONEY', W / 2, H - 45);
+  // UI - Top Quest Banner
+  ctx.fillStyle = 'rgba(0,0,0,0.8)'; ctx.fillRect(W * 0.25, 15, W * 0.5, 70);
+  ctx.strokeStyle = '#f1c40f'; ctx.strokeRect(W * 0.25, 15, W * 0.5, 70);
+  ctx.fillStyle = '#f1c40f'; ctx.font = 'bold 16px sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText(`${state.quest.bear}: ${state.quest.title}`, W / 2, 40);
+  ctx.fillStyle = '#34495e'; ctx.fillRect(W * 0.3, 50, W * 0.4, 15);
+  ctx.fillStyle = '#2ecc71'; ctx.fillRect(W * 0.3, 50, (W * 0.4) * (state.quest.progress / state.quest.target), 15);
+  ctx.fillStyle = '#fff'; ctx.font = '12px sans-serif';
+  ctx.fillText(`${Math.round(state.quest.progress)} / ${state.quest.target} Pollen`, W / 2, 62);
 
-  // Hatch Egg Button
-  const hatchBtnRect = { x: 30, y: H - 75, w: 160, h: 48 };
-  ctx.fillStyle = state.honey >= state.eggCost ? '#27ae60' : '#7f8c8d';
-  ctx.fillRect(hatchBtnRect.x, hatchBtnRect.y, hatchBtnRect.w, hatchBtnRect.h);
-  ctx.strokeStyle = '#fff';
-  ctx.strokeRect(hatchBtnRect.x, hatchBtnRect.y, hatchBtnRect.w, hatchBtnRect.h);
-  ctx.fillStyle = '#fff';
-  ctx.font = 'bold 13px sans-serif';
-  ctx.fillText(`🐣 HATCH EGG (${state.eggCost}H)`, 110, H - 46);
+  // UI - Stats Bottom
+  ctx.fillStyle = '#f1c40f'; ctx.font = 'bold 22px sans-serif'; ctx.textAlign = 'left';
+  ctx.fillText(`🍯 ${Math.floor(state.honey).toLocaleString()}`, 30, 50);
+  ctx.fillText(`🎒 ${Math.floor(state.pollen).toLocaleString()} / ${getBag().cap.toLocaleString()}`, 30, 90);
 
-  // Summon Sprout Button
-  const sproutBtnRect = { x: W - 190, y: H - 75, w: 160, h: 48 };
-  ctx.fillStyle = state.honey >= 100 ? '#2980b9' : '#7f8c8d';
-  ctx.fillRect(sproutBtnRect.x, sproutBtnRect.y, sproutBtnRect.w, sproutBtnRect.h);
-  ctx.strokeStyle = '#fff';
-  ctx.strokeRect(sproutBtnRect.x, sproutBtnRect.y, sproutBtnRect.w, sproutBtnRect.h);
-  ctx.fillStyle = '#fff';
-  ctx.font = 'bold 13px sans-serif';
-  ctx.fillText('🌱 SPROUT (100H)', W - 110, H - 46);
+  // Left Panel - Hive
+  ctx.fillStyle = '#fff'; ctx.font = 'bold 18px sans-serif'; ctx.fillText("MY HIVE", 20, 150);
+  state.bees.slice(0, 15).forEach((b, i) => {
+    ctx.fillStyle = getBeeDef(b.typeId).color;
+    ctx.fillRect(20, 170 + i * 25, 15, 15);
+    ctx.fillStyle = '#bdc3c7'; ctx.font = '12px sans-serif';
+    ctx.fillText(`${getBeeDef(b.typeId).name} (Lv.${b.level})`, 45, 183 + i * 25);
+  });
+
+  // Right Panel - Shop
+  ctx.fillStyle = '#fff'; ctx.font = 'bold 18px sans-serif'; ctx.fillText("EQUIPMENT", W * 0.84, 150);
+  ctx.font = '14px sans-serif';
+  ctx.fillText(`Tool: ${getTool().name}`, W * 0.84, 180);
+  ctx.fillText(`Bag: ${getBag().name}`, W * 0.84, 210);
+
+  // Action Buttons
+  ctx.fillStyle = '#27ae60'; ctx.fillRect(20, H - 70, 160, 50);
+  ctx.fillStyle = '#fff'; ctx.font = 'bold 14px sans-serif'; ctx.fillText(`🐣 HATCH (${state.eggCost})`, 40, H - 38);
+  ctx.fillStyle = '#f39c12'; ctx.fillRect(W / 2 - 80, H - 70, 160, 50);
+  ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.fillText("🍯 CONVERT", W / 2, H - 38);
+
+  popups.forEach(p => {
+    ctx.globalAlpha = p.life / 40;
+    ctx.fillStyle = p.color; ctx.font = `bold ${p.size}px sans-serif`;
+    ctx.fillText(p.text, p.x, p.y);
+  });
 
   ctx.restore();
-
   update();
   requestAnimationFrame(draw);
 }
 
-// Start Game
 initField();
 syncBees();
 requestAnimationFrame(draw);
+window.syncBees = syncBees; // Export for potential console use
+window.state = state; // Export for debugging
+window.spawnBoss = spawnBoss;
+window.spawnToken = spawnToken;
+window.triggerBomb = triggerBomb;
