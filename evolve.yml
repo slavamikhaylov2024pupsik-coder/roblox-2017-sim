@@ -1,0 +1,42 @@
+name: Auto Evolve Bee Swarm 2D
+
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  evolve:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Run AI Evolution
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: python evolve.py
+
+      - name: Natural Selection Guard
+        run: |
+          node --check content.js
+          node --check game.js
+          grep -q "SWARM_CONTENT" content.js
+          grep -q "pointerdown" game.js
+          grep -q "beeEntities" game.js
+          grep -q "renderShop" game.js
+
+      - name: Commit & Push Evolution
+        run: |
+          git config user.name "Swarm2017-Bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add -A
+          git commit -m "Auto-evolve Bee Swarm 2D" || exit 0
+          git push

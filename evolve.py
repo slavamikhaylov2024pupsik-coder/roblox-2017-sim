@@ -1,84 +1,102 @@
 import os, json, re, random, urllib.request
 
-API_KEY = os.environ["GEMINI_API_KEY"].strip()
+API_KEY = os.environ["GEMINI_API_KEY"]
 
-def get_working_models():
-    list_url = f"https://generativelanguage.googleapis.com/v1beta/models?key={API_KEY}"
-    bad_keywords = ["tts", "audio", "vision", "embedding", "image", "imagen", "veo", "robotics", "computer-use", "deep-research", "aqa"]
-    with urllib.request.urlopen(urllib.request.Request(list_url), timeout=30) as resp:
+def get_best_models():
+    url = f"https://generativelanguage.googleapis.com/v1beta/models?key={API_KEY}"
+    req = urllib.request.Request(url)
+    with urllib.request.urlopen(req, timeout=30) as resp:
         data = json.loads(resp.read().decode("utf-8"))
-        models = [
-            m["name"] for m in data.get("models", [])
-            if "generateContent" in m.get("supportedGenerationMethods", [])
-            and "gemini" in m["name"].lower()
-            and not any(bad in m["name"].lower() for bad in bad_keywords)
-        ]
-    models.sort(key=lambda x: (0 if "pro" in x else (1 if "flash" in x and "lite" not in x else 2), x))
-    return models
+    models = []
+    for m in data.get("models", []):
+        name = m.get("name", "")
+        methods = m.get("supportedGenerationMethods", [])
+        low = name.lower()
+        if "generateContent" in methods and "gemini" in low:
+            if not any(bad in low for bad in ["tts", "audio", "imagen", "veo", "embedding", "aqa", "lite"]):
+                models.append(name)
+    models.sort(key=lambda x: (0 if "pro" in x else 1, x))
+    return models or ["models/gemini-2.5-flash"]
 
 with open("content.js", "r", encoding="utf-8") as f:
-    content_code = f.read()
-with open("game.js", "r", encoding="utf-8") as f:
-    game_code = f.read()
+    content_js = f.read()
 
-history = ""
+with open("game.js", "r", encoding="utf-8") as f:
+    game_js = f.read()
+
+log_history = ""
 if os.path.exists("EVOLUTION_LOG.md"):
     with open("EVOLUTION_LOG.md", "r", encoding="utf-8") as f:
-        history = "".join(f.readlines()[-25:])
+        lines = f.readlines()
+        log_history = "".join(lines[-25:])
 
-mode = random.choices(["engine_juice", "content_expansion"], weights=[0.7, 0.3])[0]
-
-rules = f"""You are an elite Roblox 2017 & incremental-game architect evolving a viral 2D Bee Swarm Simulator parody.
-Recent Evolution Log (build on top of this, never repeat):
-{history if history else "v1.0.0 - Initial Bee Swarm 2D"}
-
-CORE GOALS (Exponential Growth + Modern Brain Dopamine):
-1. Keep the screen crystal-clear: flower field in center, Hive/Eggs/Fields on left panel, Collectors/Bags on right panel, cursor digs pollen.
-2. Add addictive Bee Swarm mechanics: Quest Bears with progress bars, Field Bosses (King Beetle, Tunnel Bear, Mondo Chick) spawning on fields, Gifted Bees, Sprouts, Stick Bug events, Combo multipliers, juicy particles, and Web Audio API sound effects.
-3. Never break existing localStorage saves or `window.SWARM_CONTENT` structure."""
+mode = "engine_juice" if random.random() < 0.72 else "content_expansion"
 
 if mode == "content_expansion":
     target_file = "content.js"
-    prompt = f"""{rules}
+    prompt = f"""You are an expert game designer evolving a 2D Bee Swarm Simulator (2017 Roblox style).
+Recent history:
+{log_history}
+
 Current `content.js`:
 ```javascript
-{content_code}
+{content_js}
 ```
-Task: Expand `window.SWARM_CONTENT` with 1 iconic new Collector tool, Backpack, Field, or Mythic/Event Bee (up to 14 items per list), OR add a `quests` / `bosses` array with balanced rewards. Increment `version` (e.g. "1.0.0" -> "1.0.1") and update `lastUpdateNote` (max 32 chars). Return ONLY raw valid JavaScript code without markdown fences."""
+Task: Expand `window.SWARM_CONTENT` by adding 1 new exciting item: a high-tier digging tool, a new bee type with a unique token, a new field, a bear quest, or a field boss.
+Rules:
+1. Increment `version` patch number (e.g. "1.0.2" -> "1.0.3") and update `lastUpdateNote` (max 32 chars).
+2. Keep all existing arrays (`tools`, `bags`, `fields`, `beeTypes`, `quests`, `bosses`) intact.
+3. Return ONLY valid raw JavaScript for `content.js`, no markdown fences."""
 else:
     target_file = "game.js"
-    prompt = f"""{rules}
-Current `content.js`:
-```javascript
-{content_code}
-```
+    prompt = f"""You are a senior HTML5 Canvas game engineer polishing a 2D Bee Swarm Simulator (`game.js`).
+Recent history:
+{log_history}
+
 Current `game.js`:
 ```javascript
-{game_code}
+{game_js}
 ```
-Task: Upgrade `game.js` with ONE polished, high-impact system (e.g., Field Bosses with HP bars & big loot drops, Sprout events on fields, Bee leveling & Gifted aura visuals, Quest tracker banner, or juicy screen-shake/beam-laser collector effects). Keep UI clean and readable. Return ONLY complete raw JavaScript code for `game.js` without markdown fences."""
+Task: Add 1 polished, addictive gameplay or visual enhancement while preserving ALL existing core mechanics.
+Good ideas:
+- Sprout events spawning on the field with a shared HP bar and token shower when popped.
+- Critical hit sparks, honey conversion beam animations from bees to hive, or combo multipliers while holding click.
+- Gifted bee aura rings and passive bonus badges.
+- Seasonal weather overlays (pollen wind, night fireflies, meteor shower).
 
-payload = json.dumps({"contents": [{"parts": [{"text": prompt}]}]}).encode("utf-8")
-new_code, used_model = None, ""
+CRITICAL RULES:
+1. NEVER remove or break `bindEvents`, `digAt`, `convertPollen`, `buyEgg`, `useRoyalJelly`, `renderUI`, `renderShop`, `beeEntities`, or `pointerdown`.
+2. Return the COMPLETE working `game.js` file without placeholders or truncation.
+3. Return ONLY raw JavaScript code without markdown fences."""
 
-for m in get_working_models():
-    url = f"https://generativelanguage.googleapis.com/v1beta/{m}:generateContent?key={API_KEY}"
-    req = urllib.request.Request(url, data=payload, headers={"Content-Type": "application/json"})
+models = get_best_models()
+new_code = None
+used_model = ""
+
+for model_name in models[:5]:
     try:
+        print(f"Trying {model_name} for {target_file}...")
+        url = f"https://generativelanguage.googleapis.com/v1beta/{model_name}:generateContent?key={API_KEY}"
+        payload = json.dumps({"contents": [{"parts": [{"text": prompt}]}]}).encode("utf-8")
+        req = urllib.request.Request(url, data=payload, headers={"Content-Type": "application/json"})
         with urllib.request.urlopen(req, timeout=90) as resp:
             data = json.loads(resp.read().decode("utf-8"))
-            text = data["candidates"][0]["content"]["parts"][0]["text"]
-            cleaned = re.sub(r"^```[a-zA-Z]*\n|```$", "", text.strip(), flags=re.MULTILINE).strip()
-            if len(cleaned) > 600:
-                new_code, used_model = cleaned, m
+            raw = data["candidates"][0]["content"]["parts"][0]["text"]
+            cleaned = re.sub(r"^```[a-zA-Z]*\n|```$", "", raw.strip(), flags=re.MULTILINE).strip()
+            if len(cleaned) > 400:
+                new_code = cleaned
+                used_model = model_name
                 break
     except Exception as e:
-        print(f"Failed {m}: {e}")
+        print(f"Model {model_name} failed: {e}")
 
 if not new_code:
-    raise RuntimeError("All models failed")
+    raise RuntimeError("All Gemini models failed.")
 
 with open(target_file, "w", encoding="utf-8") as f:
     f.write(new_code + "\n")
-with open("EVOLUTION_LOG.md", "a", encoding="utf-8") as log:
-    log.write(f"- Evolved `{target_file}` ({mode}) via `{used_model}`\n")
+
+with open("EVOLUTION_LOG.md", "a", encoding="utf-8") as f:
+    f.write(f"- Evolved `{target_file}` ({mode}) via `{used_model}`\n")
+
+print(f"Successfully evolved {target_file} using {used_model}")
